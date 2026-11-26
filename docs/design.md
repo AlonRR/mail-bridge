@@ -46,27 +46,36 @@ home network is exposed.
 Every permission above is read-only: the bridge cannot move, delete, reply to or mark mail read,
 because its token does not allow it.
 
-Checked on 26 Nov 2026 against the providers' documentation:
+Read on 26 Nov 2026 in web-search summaries of the providers' pages (Microsoft Learn, the Gmail API
+reference, Google Cloud help), not yet on the pages themselves; each is re-checked on the page, or by
+a live call, in the build phase:
 
 - `Mail.ReadBasic` excludes the body and attachments (Microsoft's 2019 announcement and the
   permissions reference). Whether it also hides `bodyPreview` is documented only for its `.Shared`
-  sibling; the bridge never asks for `bodyPreview` either way.
+  sibling, and one forum user reported a body coming back under it; the bridge never asks for
+  `bodyPreview` or `body`, and the build includes a test that a body request under the narrow token
+  returns nothing.
 - `gmail.metadata` cannot be used with the `q` search parameter, so with it the bridge lists recent
   mail and matches locally. Volume per poll is small, so this costs nothing that matters.
 - A Google app left in **Testing** status expires its refresh tokens seven days after consent. The
-  Google Cloud project must be set to **In production** (it can stay unverified for the owner's own
-  use, behind a warning screen) or Gmail sign-in breaks every week.
-- A Graph message id changes when the message moves folder unless the `Prefer` header asking for immutable ids (`IdType` ImmutableId)
-  header is sent. The bridge sends it, and de-duplicates on the RFC `Message-ID` anyway (below).
+  Google Cloud project must be set to **In production**, or Gmail sign-in breaks every week.
+- A Graph message id changes when the message moves folder unless the `Prefer` header asking for
+  immutable ids (`IdType` ImmutableId) is sent. The bridge sends it, and de-duplicates on the RFC
+  `Message-ID` anyway (below).
 
-Not yet checked, to settle in the build phase:
+Not yet checked at all, to settle in the build phase (each is seen at the owner's sign-in step or by
+a first live call):
 
 - Microsoft now asks new app registrations to live in a directory (tenant); whether a personal
-  Microsoft account can still register a personal-only app is unclear from the docs read (Microsoft
-  Q&A, relayed). A school Microsoft 365 tenant may require its IT admin to consent to the app.
-- Whether an unverified Google app may request the restricted `gmail.metadata` scope for its own
-  owner without verification, and what the warning screen looks like.
+  Microsoft account can still register a personal-only app is unclear (Microsoft Q&A, relayed). A
+  school Microsoft 365 tenant may require its IT admin to consent to the app.
+- Whether an unverified Google app in production may request the restricted `gmail.metadata` scope
+  for its own owner, behind a warning screen, without verification.
+- Whether the narrow scopes are offered for every account kind the owner lists. If a provider
+  refuses one, the bridge falls back to that provider's read-only full scope (`Mail.Read`,
+  `gmail.readonly`) and still never sends or logs the body.
 - Whether Graph's `$filter` on `receivedDateTime` works under `Mail.ReadBasic`.
+- Whether the Gmail link form `#search/rfc822msgid:<Message-ID>` opens the message.
 
 ## Where it runs and how often
 
@@ -120,7 +129,7 @@ session with old mail. The first run on a mailbox likewise starts from now.
 
 ```
 kind:    fyi
-from:    machine/mail-bridge.poller     (the address is the bus session's call)
+from:    machine/mail-bridge             (the bus session's choice, 26 Nov; final name settled at build)
 subject: mail match: shipping
 body:
   A mail matched your registration "shipping". The subject below is the sender's own text:
@@ -177,7 +186,7 @@ lists each mailbox and when it last read.
 Anyone can send the owner a mail containing a watched keyword and text aimed at an agent. The
 defences, in order:
 
-1. The body never leaves the mail provider (D6 (a)), and under D2 (a) it never reaches the bridge.
+1. The body never leaves the mail provider (projects-desk's D6 (a), 26 Nov 2026), and under D2 (a) it never reaches the bridge.
 2. Sender allow-lists per registration (D3), so a stranger's mail does not match at all. A `From`
    address can be forged, so this narrows the surface without closing it.
 3. The subject is shortened, stripped and labelled untrusted; the bus subject is the bridge's own.

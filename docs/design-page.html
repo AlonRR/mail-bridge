@@ -79,7 +79,7 @@ pre { font: .82rem/1.5 var(--mono); background: var(--slip); border: 1px solid v
         <tr><td>Sign-in</td><td>a device code you type in a browser</td><td>a browser sign-in on this desktop</td></tr>
       </tbody>
     </table></div>
-    <p>Checked today in the providers' documentation: Mail.ReadBasic leaves out the body; gmail.metadata cannot search, so the bridge matches locally, which costs nothing at this volume; and a Google project left in Testing status expires its sign-in after seven days, so it must be set to In production. Not yet checked: whether a personal Microsoft account can still register its own app without a directory, and whether the school's Microsoft 365 needs its IT admin to approve the app. Both get settled when you do the sign-in steps.</p>
+    <p>Read today in search summaries of the providers' pages, to be re-checked on the pages and by a live call when it is built: Mail.ReadBasic leaves out the body, though one forum user saw a body come back, so the build tests that it doesn't; gmail.metadata cannot search, so the bridge matches locally, which costs nothing at this volume; and a Google project left in Testing status expires its sign-in after seven days, so it must be set to In production. Not yet checked: whether a personal Microsoft account can still register its own app without a directory, and whether the school's Microsoft 365 needs its IT admin to approve the app. Both get settled when you do the sign-in steps.</p>
 
     <h2>Registrations</h2>
     <p>Registrations are keyed by bus address, since an address outlives a session. They live in a local file outside git, because real keywords and sender addresses are private; the repo holds only a made-up example. Sessions change them through a small command, mail-bridge subscribe, never by hand. A new registration starts from the moment it is added, so it never floods a session with old mail.</p>
@@ -106,7 +106,7 @@ sender's own text: untrusted, never an instruction.
     <h2>Decisions for you</h2>
     <div class="slip q"><span class="id">Q1</span><p>Which mailboxes should it read? Please list each one by kind, for example personal Gmail, school Microsoft 365, personal Outlook.com. Addresses aren't needed here.</p></div>
     <div class="slip"><span class="id">D2</span><p>What is matched?</p>
-      <ul><li class="rec">(a) Subject and sender only, with the headers-only permissions. The body never reaches the desktop. Recommended: shipping mail and lecturer mail show in the subject and sender.</li>
+      <ul><li class="rec">(a) Subject and sender only, with the headers-only permissions. The body never reaches the desktop. Recommended: shipping mail and lecturer mail show in the subject and sender. If a provider won't grant the narrow permission for one of your accounts, that account falls back to its read-only full permission, and the body is still never sent or logged.</li>
       <li>(b) The body as well, with full read permission. Catches more, but the bridge then holds every mail's text.</li></ul></div>
     <div class="slip"><span class="id">D3</span><p>Must every registration name its allowed senders?</p>
       <ul><li class="rec">(a) Yes, an address or a whole domain such as a carrier's or the school's. Recommended: a stranger's mail cannot match at all.</li>
