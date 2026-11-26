@@ -23,6 +23,17 @@ Where these differ from the sections below, these win; the sections are brought 
 - **D9:** a local send log and a `mail-bridge status` command (see *Log and status*); the delivery
   choice itself is still asked.
 - **D11 (a):** Gmail through the Gmail API, project set to In production.
+- **D5 (a):** poll every mailbox every 5 minutes, using Graph delta queries and Gmail's history list.
+  No push.
+- **D9 (a):** at-least-once: at most one duplicate after a crash, never a loss; the log shows any
+  duplicate.
+- **D13 (a):** the three sender tags, with one change from the owner: a domain shared by spammers and
+  normal senders (free mail such as gmail.com and outlook.com) never becomes a known domain. At such a
+  domain only an exact address can be known, and a new address there is tagged `unknown`. The list of
+  shared domains ships with the bridge and can be extended locally.
+- **D10, open:** the owner would run it as a container on the home server if it runs only on SSD, so
+  it can work at all hours. Its bus sends still write to the broker's database on the spinning disks
+  wherever the bridge runs. SSD storage on the server is asked of its maintainers (26 Nov).
 
 ## Additions after the first answers
 

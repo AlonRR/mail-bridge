@@ -112,6 +112,9 @@ sender's own text: untrusted, never an instruction.
       <li>D7: when a sign-in expires, a Home Assistant notification goes to your phone and one fyi goes to the desktop's admin session.</li>
       <li>Q8: both first subscribers, plus a review of your 50 most recent mails' senders and subjects to propose registrations for other repos, each proposal asked of you.</li>
       <li>D11 (a): the Gmail API, with the project set to In production.</li>
+      <li>D5 (a): check every mailbox every 5 minutes with the providers' "what changed" calls; no push.</li>
+      <li>D9 (a): at most one duplicate after a crash, never a lost notice; the log shows any duplicate.</li>
+      <li>D13 (a): the three sender tags, with your change: a domain that carries both spam and normal mail, such as gmail.com or outlook.com, never counts as a known domain. There only an exact address can be known, and a new address is tagged unknown.</li>
     </ul>
 
     <h2>Getting a mail's text</h2>
@@ -124,25 +127,18 @@ sender's own text: untrusted, never an instruction.
     <p>Each run writes a local log: when it ran, how many mails each mailbox gave, matches, sends with their bus ids, sends held for the night, and sign-in errors. No subjects or bodies go in the log. mail-bridge status shows the last run, each mailbox's last good read, sends waiting, and recent errors, and flags a run more than an hour old as stale.</p>
 
     <h2>Still open</h2>
-    <div class="slip"><span class="id">D5</span><p>How should the bridge learn of new mail? You asked whether it can be a subscription. For Gmail it can, without exposing anything at home: Gmail publishes new mail to a Google Cloud Pub/Sub topic, and the bridge pulls from it over an outbound connection. Outlook's push needs a public web address or an Azure Event Hubs subscription. This is from memory and gets checked before anything is built. Which do you want?</p>
-      <ul><li class="rec">(a) Poll every mailbox every 5 minutes, using the providers' cheap "what changed" calls. Recommended: one way of working for all accounts, and an fyi waits for the session's next turn anyway.</li>
-      <li>(b) A Pub/Sub subscription for Gmail, polling for Outlook.</li>
-      <li>(c) Push for both, which adds an Azure subscription for Outlook.</li></ul></div>
-    <div class="slip"><span class="id">D10</span><p>Where should the bridge run? You asked this under D6. My proposal is the desktop, as a scheduled task: the tokens stay on one machine, and reading mail at night touches only the providers. It reads only while the desktop is on, and catches up on missed mail when it next runs. Which do you want?</p>
-      <ul><li class="rec">(a) the desktop. Recommended.</li>
-      <li>(b) A container on the home server, which runs even when the desktop is off but puts the tokens on the server, and has to work around quiet hours for everything it does.</li></ul></div>
-    <div class="slip"><span class="id">D6</span><p>With the bridge on the desktop, what reaches the home server at night is the bus send, since the broker's database is on its disks, and now the Home Assistant notification, since Home Assistant runs there too. What should happen between 22:00 and 09:00?</p>
+    <div class="slip"><span class="id">D10</span><p>Where should the bridge run? You said a container on the home server is fine if it runs only on the SSD, so it can work at all hours. One catch: wherever the bridge runs, each bus send writes to the broker's database, and that is on the spinning disks, so night sends stay under D6 either way. I've asked homelab whether the home server has SSD storage a container can live on wholly, and whether its backups would still touch the spinning disks at night. Which do you want?</p>
+      <ul><li class="rec">(a) A container on the home server, wholly on SSD, if homelab confirms that's possible. Recommended: it reads mail all day even when the desktop is off. The tokens then live on the server, in files only the container can read.</li>
+      <li>(b) A scheduled task on the desktop. The tokens stay on the desktop, encrypted by Windows, but it reads only while the desktop is on.</li></ul></div>
+    <div class="slip"><span class="id">D6</span><p>Wherever the bridge runs, what reaches the home server at night is the bus send, since the broker's database is on its disks, and now the Home Assistant notification, since Home Assistant runs there too. What should happen between 22:00 and 09:00?</p>
       <ul><li class="rec">(a) Keep reading mail, but hold the bus sends and notifications until 09:00. Recommended: it keeps to the quiet-hours rule.</li>
       <li>(b) Send at night as well, as an exception to the rule.</li></ul></div>
-    <div class="slip"><span class="id">D9</span><p>The log and status command are added. One choice is left: after a crash in the middle of a send, which is better?</p>
-      <ul><li class="rec">(a) At most one duplicate fyi, never a lost one; the log shows any duplicate. Recommended.</li>
-      <li>(b) Never a duplicate, but a notice may be lost.</li></ul></div>
-    <div class="slip"><span class="id">D13</span><p>Are the sender tags enough to tell new senders from known ones?</p>
-      <ul><li class="rec">(a) Yes: known, new at a known domain, and unknown, with new senders added on your approval. Recommended.</li>
-      <li>(b) No tags: every match is just labelled untrusted.</li></ul></div>
     <div class="slip"><span class="id">D14</span><p>May a session fetch a matched mail's text whenever it decides it needs it?</p>
       <ul><li class="rec">(a) Yes, on its own, with each read logged and the text marked untrusted. Recommended: it's what you described, and the log shows every read.</li>
       <li>(b) Only after asking you each time.</li></ul></div>
+    <div class="slip"><span class="id">D15</span><p>Your new rule says every reading page gets a recording of its read-aloud. This page still changes with each round of answers. When should I record it?</p>
+      <ul><li class="rec">(a) Once, after you approve the design, so the recording matches the final text. Recommended.</li>
+      <li>(b) Now, and again after each revision.</li></ul></div>
     <div class="slip"><span class="id">A12</span><p>Do you approve the design with these answers, so the build can start test-first?</p></div>
     <p class="note">After approval, your steps come as T items: an app registration for each provider, the Google project set to In production, and one mail-bridge login per mailbox. The full design is in the mail-bridge repo on Gitea, docs/design.md.</p>
   </main>
