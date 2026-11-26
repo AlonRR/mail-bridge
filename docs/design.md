@@ -31,11 +31,11 @@ Where these differ from the sections below, these win; the sections are brought 
   normal senders (free mail such as gmail.com and outlook.com) never becomes a known domain. At such a
   domain only an exact address can be known, and a new address there is tagged `unknown`. The list of
   shared domains ships with the bridge and can be extended locally.
-- **D10, open:** the owner would run it as a container on the home server if it runs only on SSD, so
-  it can work at all hours. Its bus sends still write to the broker's database on the spinning disks
-  wherever the bridge runs. The server's maintainers measured (26 Nov): a container can live wholly on its boot SSD, whose only
-  default contact with the spinning disks is the 11:00 backup; but that SSD is unencrypted by design,
-  single and showing small error counts, so the bridge's tokens would sit on unencrypted disk there.
+- **D10 (a):** a scheduled task on the desktop; tokens stay encrypted by Windows, nothing runs on the
+  home server. (The server's boot SSD was considered: a container fits there, but the disk is
+  unencrypted, single and showing small error counts; measured by its maintainers, 26 Nov.)
+- **D14 (a):** a session may fetch a matched mail's text on its own with `mail-bridge read`; each read
+  is logged and the text is marked untrusted.
 
 ## Additions after the first answers
 
