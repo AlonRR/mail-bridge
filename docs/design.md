@@ -33,7 +33,9 @@ Where these differ from the sections below, these win; the sections are brought 
   shared domains ships with the bridge and can be extended locally.
 - **D10, open:** the owner would run it as a container on the home server if it runs only on SSD, so
   it can work at all hours. Its bus sends still write to the broker's database on the spinning disks
-  wherever the bridge runs. SSD storage on the server is asked of its maintainers (26 Nov).
+  wherever the bridge runs. The server's maintainers measured (26 Nov): a container can live wholly on its boot SSD, whose only
+  default contact with the spinning disks is the 11:00 backup; but that SSD is unencrypted by design,
+  single and showing small error counts, so the bridge's tokens would sit on unencrypted disk there.
 
 ## Additions after the first answers
 
