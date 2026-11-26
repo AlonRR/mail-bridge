@@ -51,7 +51,7 @@ pre { font: .82rem/1.5 var(--mono); background: var(--slip); border: 1px solid v
 </style>
 
 <div class="wrap">
-  <p class="eyebrow">Design draft · 26 Nov 2026 · waiting for your approval</p>
+  <p class="eyebrow">Design draft · 26 Nov 2026 · first answers in, waiting for approval</p>
   <h1>Mail Bridge Design</h1>
   <div class="reader">
     <button id="rd-play" type="button">Read aloud</button>
@@ -103,38 +103,47 @@ sender's own text: untrusted, never an instruction.
     <h2>Untrusted mail</h2>
     <p>Anyone can send you a mail with a watched keyword and text aimed at an agent. The defences: the body never leaves the provider; sender allow-lists keep strangers' mail from matching at all, though a From address can be forged; the subject is cut and labelled; and the bridge sends only fyi, which cannot wake a session or carry authority.</p>
 
-    <h2>Decisions for you</h2>
-    <div class="slip q"><span class="id">Q1</span><p>Which mailboxes should it read? Please list each one by kind, for example personal Gmail, school Microsoft 365, personal Outlook.com. Addresses aren't needed here.</p></div>
-    <div class="slip"><span class="id">D2</span><p>What is matched?</p>
-      <ul><li class="rec">(a) Subject and sender only, with the headers-only permissions. The body never reaches the desktop. Recommended: shipping mail and lecturer mail show in the subject and sender. If a provider won't grant the narrow permission for one of your accounts, that account falls back to its read-only full permission, and the body is still never sent or logged.</li>
-      <li>(b) The body as well, with full read permission. Catches more, but the bridge then holds every mail's text.</li></ul></div>
-    <div class="slip"><span class="id">D3</span><p>Must every registration name its allowed senders?</p>
-      <ul><li class="rec">(a) Yes, an address or a whole domain such as a carrier's or the school's. Recommended: a stranger's mail cannot match at all.</li>
-      <li>(b) Optional: a keyword alone may match mail from anyone.</li></ul></div>
-    <div class="slip"><span class="id">D4</span><p>Who may add a registration?</p>
-      <ul><li class="rec">(a) A session asks you first, as an approval item, then runs the subscribe command. Recommended: a registration decides which of your mail headers a session sees.</li>
-      <li>(b) Any session may add one itself, listed by mail-bridge list.</li></ul></div>
-    <div class="slip"><span class="id">D5</span><p>How often should it poll?</p>
-      <ul><li class="rec">(a) Every 15 minutes. Recommended: an fyi waits for the session's next turn anyway.</li>
-      <li>(b) Every 5 minutes.</li><li>(c) Every hour.</li></ul></div>
-    <div class="slip"><span class="id">D6</span><p>What happens between 22:00 and 09:00? Every bus send writes to the broker's database, and homelab measured today that it sits on the home server's spinning-disk mirror. That pool never spins down, so a night send wakes no disk; it adds a small write and maybe some seek noise. Your quiet-hours rule forbids scheduled jobs reaching the home server at night.</p>
-      <ul><li class="rec">(a) Keep reading mail at night, hold the sends, release them at 09:00. Recommended: it keeps to the rule as written, and an fyi waits for the next turn anyway.</li>
-      <li>(b) Send at night too, as an exception to the rule for these small writes.</li></ul></div>
-    <div class="slip"><span class="id">D7</span><p>Who hears when a sign-in expires?</p>
-      <ul><li class="rec">(a) Each session registered on that mailbox gets one fyi, and the desktop shows a Windows notification, once per expiry. Recommended: the sessions that lose their feed learn it and can tell you.</li>
-      <li>(b) Only the Windows notification.</li>
-      <li>(c) One fyi to the desktop's admin session.</li></ul></div>
-    <div class="slip q"><span class="id">Q8</span><p>Which subscriber first: inventory's arrival tracking from shipping mail, the course folders from lecturer mail, or both?</p></div>
-    <div class="slip"><span class="id">D9</span><p>After a crash mid-send, which is better?</p>
-      <ul><li class="rec">(a) At most one duplicate fyi, never a lost one. Recommended: a repeat notice is harmless.</li>
+    <h2>Your answers so far</h2>
+    <ul>
+      <li>Q1: a personal Outlook account, the school Microsoft 365 account, and several personal Gmail accounts.</li>
+      <li>D2 (b): full read-only permission is fine, and matching may use the body. The fyi still carries only the four fields; a session that needs the text fetches it itself (D14).</li>
+      <li>D3 (b): sender lists are optional. How to tell new senders from known ones is D13.</li>
+      <li>D4 (a): a session asks you before it adds a registration.</li>
+      <li>D7: when a sign-in expires, a Home Assistant notification goes to your phone and one fyi goes to the desktop's admin session.</li>
+      <li>Q8: both first subscribers, plus a review of your 50 most recent mails' senders and subjects to propose registrations for other repos, each proposal asked of you.</li>
+      <li>D11 (a): the Gmail API, with the project set to In production.</li>
+    </ul>
+
+    <h2>Getting a mail's text</h2>
+    <p>Each fyi carries a short reference. A session on the desktop runs mail-bridge read with that reference, and the bridge fetches that one mail and prints its text as plain text, cut to a set length, between banners saying it is untrusted mail. Attachments are not fetched, every read is logged, and only mails the bridge has already sent as an fyi can be read, so a session can't browse your mailbox. Sessions on other machines and cloud sessions can't use it.</p>
+
+    <h2>Known and new senders</h2>
+    <p>Every fyi carries a sender tag the bridge works out itself: known, for a sender on the list or one you've confirmed; new at a known domain, for a first-time address at a domain on the list or seen before; or unknown. When a session sees a useful new sender, it asks you to add it, as with registrations, and then runs mail-bridge allow. A sender can also be blocked.</p>
+
+    <h2>Log and status</h2>
+    <p>Each run writes a local log: when it ran, how many mails each mailbox gave, matches, sends with their bus ids, sends held for the night, and sign-in errors. No subjects or bodies go in the log. mail-bridge status shows the last run, each mailbox's last good read, sends waiting, and recent errors, and flags a run more than an hour old as stale.</p>
+
+    <h2>Still open</h2>
+    <div class="slip"><span class="id">D5</span><p>How should the bridge learn of new mail? You asked whether it can be a subscription. For Gmail it can, without exposing anything at home: Gmail publishes new mail to a Google Cloud Pub/Sub topic, and the bridge pulls from it over an outbound connection. Outlook's push needs a public web address or an Azure Event Hubs subscription. This is from memory and gets checked before anything is built. Which do you want?</p>
+      <ul><li class="rec">(a) Poll every mailbox every 5 minutes, using the providers' cheap "what changed" calls. Recommended: one way of working for all accounts, and an fyi waits for the session's next turn anyway.</li>
+      <li>(b) A Pub/Sub subscription for Gmail, polling for Outlook.</li>
+      <li>(c) Push for both, which adds an Azure subscription for Outlook.</li></ul></div>
+    <div class="slip"><span class="id">D10</span><p>Where should the bridge run? You asked this under D6. My proposal is the desktop, as a scheduled task: the tokens stay on one machine, and reading mail at night touches only the providers. It reads only while the desktop is on, and catches up on missed mail when it next runs. Which do you want?</p>
+      <ul><li class="rec">(a) the desktop. Recommended.</li>
+      <li>(b) A container on the home server, which runs even when the desktop is off but puts the tokens on the server, and has to work around quiet hours for everything it does.</li></ul></div>
+    <div class="slip"><span class="id">D6</span><p>With the bridge on the desktop, what reaches the home server at night is the bus send, since the broker's database is on its disks, and now the Home Assistant notification, since Home Assistant runs there too. What should happen between 22:00 and 09:00?</p>
+      <ul><li class="rec">(a) Keep reading mail, but hold the bus sends and notifications until 09:00. Recommended: it keeps to the quiet-hours rule.</li>
+      <li>(b) Send at night as well, as an exception to the rule.</li></ul></div>
+    <div class="slip"><span class="id">D9</span><p>The log and status command are added. One choice is left: after a crash in the middle of a send, which is better?</p>
+      <ul><li class="rec">(a) At most one duplicate fyi, never a lost one; the log shows any duplicate. Recommended.</li>
       <li>(b) Never a duplicate, but a notice may be lost.</li></ul></div>
-    <div class="slip"><span class="id">D10</span><p>Where does it run?</p>
-      <ul><li class="rec">(a) A scheduled task on the desktop, set up through its admin session. Recommended: tokens stay on one machine, and night reads don't touch the home server.</li>
-      <li>(b) A container on the home server. It runs when the desktop is off, but needs the tokens there and works around quiet hours.</li></ul></div>
-    <div class="slip"><span class="id">D11</span><p>How is Gmail read?</p>
-      <ul><li class="rec">(a) The Gmail API with a read-only permission, the project set to In production for your own use. Recommended: read-only is enforced by Google.</li>
-      <li>(b) IMAP with an app password. Simpler setup, but the password grants full access to the mailbox.</li></ul></div>
-    <div class="slip"><span class="id">A12</span><p>Approve the design as written, with your answers to Q1 to D11 folded in, so the build can start test-first?</p></div>
+    <div class="slip"><span class="id">D13</span><p>Are the sender tags enough to tell new senders from known ones?</p>
+      <ul><li class="rec">(a) Yes: known, new at a known domain, and unknown, with new senders added on your approval. Recommended.</li>
+      <li>(b) No tags: every match is just labelled untrusted.</li></ul></div>
+    <div class="slip"><span class="id">D14</span><p>May a session fetch a matched mail's text whenever it decides it needs it?</p>
+      <ul><li class="rec">(a) Yes, on its own, with each read logged and the text marked untrusted. Recommended: it's what you described, and the log shows every read.</li>
+      <li>(b) Only after asking you each time.</li></ul></div>
+    <div class="slip"><span class="id">A12</span><p>Do you approve the design with these answers, so the build can start test-first?</p></div>
     <p class="note">After approval, your steps come as T items: an app registration for each provider, the Google project set to In production, and one mail-bridge login per mailbox. The full design is in the mail-bridge repo on Gitea, docs/design.md.</p>
   </main>
 </div>

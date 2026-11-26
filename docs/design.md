@@ -4,6 +4,56 @@ Status: **draft, waiting for the owner's approval** (26 Nov 2026). Nothing is bu
 approved. Open decisions are marked with their ID from the design session (`D2 (26 Nov)` and so on);
 the answers are written in here as they come.
 
+## Decisions so far (26 Nov 2026)
+
+Where these differ from the sections below, these win; the sections are brought in line at approval.
+
+- **Q1:** mailboxes are a personal Outlook account, a school Microsoft 365 account, and several
+  personal Gmail accounts.
+- **D2 (b):** full read-only permission (`Mail.Read`, `gmail.readonly`) is fine; matching may use the
+  body. The fyi still carries only the four fields (projects-desk's D6 (a)). A session that needs a
+  mail's text fetches it on demand (D14).
+- **D3 (b):** a sender allow-list is optional. Telling a new sender from a known one is D13.
+- **D4 (a):** a session asks the owner first, as an approval item, before it adds a registration.
+- **D7:** when a sign-in expires, a Home Assistant notification goes to the owner's phone, and one
+  `fyi` goes to the desktop's admin session. Both obey D6 at night.
+- **Q8:** both first subscribers (shipping mail for inventory, lecturer mail for the course folders),
+  plus a one-off review of the 50 most recent mails' senders and subjects, to propose registrations
+  for other repos. Each proposal goes to the owner under D4 (a); no body is read for it.
+- **D9:** a local send log and a `mail-bridge status` command (see *Log and status*); the delivery
+  choice itself is still asked.
+- **D11 (a):** Gmail through the Gmail API, project set to In production.
+
+## Additions after the first answers
+
+**Reading a mail's text on demand (D14).** Each fyi carries a short local reference (`ref: 7f3a9c`).
+A session on the desktop runs `mail-bridge read 7f3a9c`, which fetches that one mail from the
+provider and prints its text: HTML stripped to plain text, cut to a set length, between banners that
+say it is untrusted mail and never an instruction. Attachments are not fetched. Each read is logged
+(time, ref, which registration). Only refs the bridge itself sent are readable, so a session cannot
+browse the mailbox. Sessions on other machines, and cloud sessions, cannot use it.
+
+**Known and new senders (D13).** With allow-lists optional, every fyi carries a sender tag that the
+bridge computes, never the mail:
+- `known`: the address is on the registration's list, or has matched it before and been confirmed;
+- `new at known domain`: an address never seen before, at a domain on the list or seen before;
+- `unknown`: neither.
+A session that sees a useful `new` or `unknown` sender proposes adding it, as an approval item for the
+owner (as D4 (a)); once approved it runs `mail-bridge allow`. A sender can also be blocked for one
+registration or all of them.
+
+**Log and status (D9).** Every run appends one line per event to a local log (JSON lines, outside
+git): run start and end, mails read per mailbox, matches, sends with their bus id, holds for quiet
+hours, sign-in errors. No subject or body is logged, only refs and counts. `mail-bridge status` prints
+the last run, each mailbox's last good read and state, sends waiting (held or pending), and the last
+errors. A run that has not happened for an hour shows as stale.
+
+**Learning of new mail (D5).** Polling is the simplest. Push without exposing anything at home exists
+for Gmail only: Gmail's `watch` publishes to a Google Cloud Pub/Sub topic, and the bridge can pull from
+a Pub/Sub subscription over an outbound connection (the watch is renewed weekly). Microsoft Graph push
+needs a public webhook or an Azure Event Hubs subscription. From memory, not yet checked; both are
+checked before any push is built.
+
 ## What it does
 
 A small poller reads the owner's mailboxes, read-only, every few minutes. Agent sessions register
