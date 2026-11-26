@@ -1,0 +1,23 @@
+# Made-up example. The live file is %LOCALAPPDATA%\mail-bridge\subscriptions.toml, outside git,
+# and is changed with `mail-bridge subscribe` / `unsubscribe`, not by hand.
+
+[[mailbox]]
+name     = "personal-gmail"
+provider = "gmail"
+
+[[mailbox]]
+name     = "work-outlook"
+provider = "graph"
+
+[[subscription]]
+address   = "machine/inventory"
+name      = "shipping"
+keywords  = ["has shipped", "tracking number"]
+senders   = ["@carrier.example", "orders@shop.example"]
+mailboxes = ["personal-gmail"]
+
+[[subscription]]
+address   = "machine/course-notes"
+name      = "lecturer mail"
+keywords  = ["assignment", "deadline"]
+senders   = ["@university.example"]

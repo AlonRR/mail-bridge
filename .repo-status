@@ -1,0 +1,6 @@
+# The publish decision, where tooling can read it.
+# Convention: alon/repo-secret-scan templates/publish-status.example
+
+publish: maybe
+reason:  a mail-to-bus notifier; code and made-up examples only, real registrations and tokens stay outside git
+review:  2026-11-26

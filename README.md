@@ -1,0 +1,18 @@
+# mail-bridge
+
+Watches a person's mailboxes, read-only, for keywords and senders that agent sessions have registered,
+and tells each such session with one `fyi` on an agent message bus: the sender, the subject, the date
+and a link to the message. Never the body.
+
+**Status:** design, waiting for approval. Nothing is built yet. The design is
+[docs/design.md](docs/design.md); the brief that started it is [docs/brief.md](docs/brief.md).
+
+What it reads: Microsoft 365 / Outlook through Microsoft Graph, and Gmail through the Gmail API, with
+read-only permissions. It runs as a scheduled poller on a home machine, so nothing on the home network
+is exposed to the internet.
+
+What never enters this repository: real registrations, mail, addresses, tokens or client ids. They live
+in the user's local app-data folder. The repo holds code and a made-up example
+([examples/subscriptions.example.toml](examples/subscriptions.example.toml)).
+
+_Parts of this repository were drafted with the help of an LLM agent; reviewed and verified locally._

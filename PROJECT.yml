@@ -1,0 +1,10 @@
+# The projects this repository holds. The format is SCHEMA.md in project-ledger.
+# schema version: set by `ledger migrate` or `ledger init` -- do not edit by hand
+schema: 1
+projects:
+  - name:     Mail bridge
+    kind:     build
+    state:    active
+    next:     "owner approves docs/design.md, then build test-first"
+    trackers: [docs/design.md, docs/brief.md]
+    review:   2026-11-26
