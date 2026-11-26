@@ -78,9 +78,16 @@ Scheduled tasks on that machine belong to its admin session, so installing the t
 session's step in the build phase.
 
 **Quiet hours.** Reading mail touches only the providers' clouds. Sending to the bus reaches the
-broker, which runs on the home server (D6 (26 Nov)). Until the bus's own session says a send does not
-spin that server's disks, the bridge keeps polling at night but holds its sends in `state.db` and
-releases them at 09:00.
+broker on the home server, and every send writes a row to the broker's SQLite database (the bus's
+maintainers, from its code, 26 Nov 2026). Which disk holds that database is not yet known (asked of
+the home server's maintainers, 26 Nov). Until it is shown to be off the spinning disks, the bridge
+keeps polling at night but holds its sends in `state.db` and releases them at 09:00 (D6 (26 Nov)).
+
+**The sender address.** The bus needs no registration to send from a new address on the same machine;
+an unregistered sender only prints a warning on stderr, so the bridge judges a send by its exit code,
+not by stderr (the bus's maintainers, 26 Nov 2026). Registering the address once removes the warning;
+that registry write is a build-phase step. Every body says that no reply is wanted, since nobody reads
+the bridge's own inbox.
 
 ## Registering keywords and senders
 
@@ -119,7 +126,11 @@ body:
   subject:  [untrusted] Your order has shipped
   received: 2026-11-26 14:02 +02:00
   open:     <provider link>
+  Sent by the mail bridge; no reply is read.
 ```
+
+The body goes to the bus with `--body-file`, never as a shell argument: a mail subject can hold `$`
+and backticks, which a shell would expand.
 
 The bus subject is fixed text the bridge writes, never the mail's subject. The mail's subject is
 stripped of control characters and newlines, cut to 120 characters, and labelled. The sender's
