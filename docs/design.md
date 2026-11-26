@@ -79,9 +79,12 @@ session's step in the build phase.
 
 **Quiet hours.** Reading mail touches only the providers' clouds. Sending to the bus reaches the
 broker on the home server, and every send writes a row to the broker's SQLite database (the bus's
-maintainers, from its code, 26 Nov 2026). Which disk holds that database is not yet known (asked of
-the home server's maintainers, 26 Nov). Until it is shown to be off the spinning disks, the bridge
-keeps polling at night but holds its sends in `state.db` and releases them at 09:00 (D6 (26 Nov)).
+maintainers, from its code, 26 Nov 2026). That database is on the home server's spinning-disk mirror
+(measured by the home server's maintainers, 26 Nov 2026). The pool never spins down, since other
+containers keep it busy, so a night send wakes no disk; it adds a small write and maybe some seek
+noise. A scheduled poller reaching the home server at night is still what the quiet-hours rule
+forbids, so the bridge keeps polling at night but holds its sends in `state.db` and releases them at
+09:00, unless the owner decides otherwise (D6 (26 Nov)).
 
 **The sender address.** The bus needs no registration to send from a new address on the same machine;
 an unregistered sender only prints a warning on stderr, so the bridge judges a send by its exit code,
