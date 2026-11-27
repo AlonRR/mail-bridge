@@ -171,3 +171,53 @@ def test_serve_read_without_ssh_refuses(monkeypatch, reads):
     monkeypatch.delenv("SSH_ORIGINAL_COMMAND", raising=False)
     assert cli.main(["serve-read"]) == 2
     assert reads == []
+
+
+# Gmail sign-in by pasting the redirect address (no listener, no tunnel: the container is reached
+# only through the node, so its localhost is out of the browser's reach)
+
+
+class FakeFlow:
+    def __init__(self):
+        self.redirect_uri = None
+        self.got = None
+        self.credentials = type("C", (), {"refresh_token": "g-1", "token": "a-1"})()
+
+    def authorization_url(self, **kw):
+        self.kw = kw
+        return "https://accounts.example/auth?x=1", "state-1"
+
+    def fetch_token(self, authorization_response):
+        self.got = authorization_response
+
+
+def test_gmail_paste_flow(tmp_path, monkeypatch, capsys):
+    from google_auth_oauthlib import flow as gflow
+
+    monkeypatch.setenv("MAIL_BRIDGE_HOME", str(tmp_path))
+    ff = FakeFlow()
+    monkeypatch.setattr(gflow.InstalledAppFlow, "from_client_secrets_file", lambda *a, **k: ff)
+    pasted = "http://localhost:8765/?state=state-1&code=abc&scope=x"
+    monkeypatch.setattr(auth, "_ask_hidden", lambda prompt: pasted)
+    s = store.FileStore(tmp_path / "g")
+    monkeypatch.setattr(auth, "secret_store", lambda: s)
+    monkeypatch.setattr(auth, "_profile_address", lambda creds: "")
+    auth.gmail_login("personal-gmail", open_browser=False, port=8765)
+    assert ff.redirect_uri == "http://localhost:8765/"
+    assert ff.kw["prompt"] == "consent" and ff.kw["access_type"] == "offline"
+    assert ff.got == pasted.replace("http://", "https://", 1)
+    assert s.get("gmail:personal-gmail") == "g-1"
+    out = capsys.readouterr().out
+    assert "https://accounts.example/auth?x=1" in out and "abc" not in out
+
+
+def test_gmail_paste_refuses_other_hosts(tmp_path, monkeypatch):
+    from google_auth_oauthlib import flow as gflow
+
+    monkeypatch.setenv("MAIL_BRIDGE_HOME", str(tmp_path))
+    monkeypatch.setattr(
+        gflow.InstalledAppFlow, "from_client_secrets_file", lambda *a, **k: FakeFlow()
+    )
+    monkeypatch.setattr(auth, "_ask_hidden", lambda p: "https://evil.example/?code=abc")
+    with pytest.raises(SystemExit):
+        auth.gmail_login("personal-gmail", open_browser=False, port=8765)
