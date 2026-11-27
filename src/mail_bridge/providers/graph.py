@@ -11,7 +11,7 @@ from ..sanitize import html_to_text
 from . import TIMEOUT, check_id
 
 GRAPH = "https://graph.microsoft.com/v1.0"
-SELECT = "id,internetMessageId,from,subject,receivedDateTime,webLink,body"
+SELECT = "id,internetMessageId,from,subject,receivedDateTime,webLink,body,isDraft,parentFolderId"
 PREFER = 'IdType="ImmutableId", outlook.body-content-type="text"'
 MAX_PAGES = 20
 
@@ -25,6 +25,7 @@ class GraphReader:
         self.mailbox = mailbox
         self.auth = auth
         self.session = session or requests.Session()
+        self._skip_folders: set[str] | None = None
 
     def _get(self, url: str, params: dict | None = None) -> dict:
         if not url.startswith(GRAPH + "/"):
@@ -54,6 +55,18 @@ class GraphReader:
             body_text=text,
         )
 
+    def _skipped(self) -> set[str]:
+        """The Sent Items and Drafts folder ids, so the owner's own mail never matches."""
+        if self._skip_folders is None:
+            ids = set()
+            for well_known in ("sentitems", "drafts"):
+                ids.add(self._get(f"{GRAPH}/me/mailFolders/{well_known}", {"$select": "id"})["id"])
+            self._skip_folders = ids
+        return self._skip_folders
+
+    def _keep(self, m: dict) -> bool:
+        return not m.get("isDraft") and m.get("parentFolderId") not in self._skipped()
+
     def fetch(self, since: datetime) -> list[Mail]:
         stamp = since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         params = {
@@ -62,12 +75,13 @@ class GraphReader:
             "$orderby": "receivedDateTime asc",
             "$top": "50",
         }
+        self._skipped()
         data = self._get(f"{GRAPH}/me/messages", params)
-        out = [self._mail(m) for m in data.get("value", [])]
+        out = [self._mail(m) for m in data.get("value", []) if self._keep(m)]
         pages = 1
         while data.get("@odata.nextLink") and pages < MAX_PAGES:
             data = self._get(data["@odata.nextLink"])
-            out += [self._mail(m) for m in data.get("value", [])]
+            out += [self._mail(m) for m in data.get("value", []) if self._keep(m)]
             pages += 1
         return out
 

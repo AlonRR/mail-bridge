@@ -40,7 +40,9 @@ class BusSender:
                     "--kind", KIND, "--subject", subject, "--body-file", path]  # fmt: skip
             if self.url:
                 args += ["--url", self.url]
-            r = self.runner(args, capture_output=True, text=True, timeout=60, shell=False)
+            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0  # no console flash
+            r = self.runner(args, capture_output=True, text=True, timeout=60, shell=False,
+                            creationflags=flags)  # fmt: skip
         finally:
             try:
                 os.unlink(path)

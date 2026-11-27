@@ -209,6 +209,10 @@ def cmd_status(a, now):
     q = state.queued()
     word = "held for quiet hours" if in_quiet_hours(now, cfg.timezone) else "waiting to send"
     print(f"Outbox: {len(q)} {word}")
+    stuck = [r for r in q if r.attempts >= 3]
+    if stuck:
+        chans = ", ".join(sorted({r.channel for r in stuck}))
+        print(f"  failing: {len(stuck)} send tried 3 or more times ({chans}); see Recent errors")
     errs = [e for e in events if e.get("event") in ("read_error", "send_failed", "sign_in_expired")]
     if errs:
         print("Recent errors:")

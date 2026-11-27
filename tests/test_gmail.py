@@ -56,7 +56,7 @@ def test_fetch_lists_then_gets():
     assert m.body_text == "Tracking number 123"
     assert m.link == "https://mail.google.com/mail/#search/rfc822msgid%3Am1%40shop.example"
     url, params, headers = s.calls[0]
-    assert params["q"] == f"after:{int(SINCE.timestamp())}"
+    assert params["q"].startswith(f"after:{int(SINCE.timestamp())} ")
     assert headers["Authorization"] == "Bearer tok"
     assert s.calls[1][1]["format"] == "full"
 

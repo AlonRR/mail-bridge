@@ -75,7 +75,8 @@ class GmailReader:
         )
 
     def fetch(self, since: datetime) -> list[Mail]:
-        params = {"q": f"after:{int(since.timestamp())}", "maxResults": "100"}
+        q = f"after:{int(since.timestamp())} -in:drafts -in:sent -in:chats"
+        params = {"q": q, "maxResults": "100"}
         ids: list[str] = []
         for _ in range(MAX_PAGES):
             data = self._get(API, params)
@@ -83,7 +84,13 @@ class GmailReader:
             if not data.get("nextPageToken"):
                 break
             params = {**params, "pageToken": data["nextPageToken"]}
-        out = [self.fetch_one(i) for i in ids]
+        out = []
+        for i in ids:
+            data = self._get(f"{API}/{check_id(i)}", {"format": "full"})
+            labels = set(data.get("labelIds") or [])
+            if "DRAFT" in labels or ("SENT" in labels and "INBOX" not in labels):
+                continue  # the owner's own drafts and sent mail never match
+            out.append(self._mail(data))
         return sorted(out, key=lambda m: m.received)
 
     def fetch_one(self, provider_id: str) -> Mail:

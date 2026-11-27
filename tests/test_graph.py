@@ -20,8 +20,14 @@ MSG = {
 }
 
 
+FOLDERS = [
+    (lambda u, p: u.endswith("/me/mailFolders/sentitems"), FakeResp(200, {"id": "F-SENT"})),
+    (lambda u, p: u.endswith("/me/mailFolders/drafts"), FakeResp(200, {"id": "F-DRAFT"})),
+]
+
+
 def reader(routes, token="tok"):
-    s = FakeSession(routes)
+    s = FakeSession(FOLDERS + routes)
     return GraphReader("work-outlook", lambda: token, session=s), s
 
 
@@ -33,7 +39,7 @@ def test_fetch_parses_and_filters_by_since():
     assert m.sender == "Shop Orders <orders@shop.example>"
     assert m.received == datetime(2026, 11, 27, 10, 0, tzinfo=UTC)
     assert m.link.startswith("https://") and m.body_text == "Tracking number 123"
-    url, params, headers = s.calls[0]
+    url, params, headers = next(c for c in s.calls if c[0].endswith("/me/messages"))
     assert url == "https://graph.microsoft.com/v1.0/me/messages"
     assert params["$filter"] == "receivedDateTime ge 2026-11-27T09:00:00Z"
     assert "body" in params["$select"] and "internetMessageId" in params["$select"]

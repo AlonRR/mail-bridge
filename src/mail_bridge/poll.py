@@ -99,7 +99,8 @@ def read_and_queue(cfg: Config, state: State, readers: dict, log: EventLog, now:
                                  sub_name=sub.name):  # fmt: skip
                     queued += 1
                     log.write("queued", ref=ref, registration=sub.name, mailbox=mb.name)
-                state.record_sender(sub.name, addr)
+                if tag == "known":  # only a confirmed sender teaches the bridge its domain
+                    state.record_sender(sub.name, addr)
         newest = max((m.received for m in mails), default=None)
         if newest and newest > st.watermark:
             state.set_watermark(mb.name, newest)

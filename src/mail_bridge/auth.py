@@ -40,6 +40,30 @@ def account_of(mailbox: str) -> str:
     return _accounts().get(mailbox, "")
 
 
+EXPIRY_ERRORS = {"invalid_grant", "interaction_required", "consent_required", "login_required"}
+
+
+def msal_result_or_raise(mailbox: str, result: dict | None) -> str:
+    """The access token, AuthExpired for a grant that is gone, RuntimeError for anything passing.
+
+    Only an expired or revoked grant stops a mailbox being read; a token endpoint that is down
+    for a moment must not, or one outage would need the owner to sign in again.
+    """
+    if not result:
+        raise AuthExpired(mailbox)
+    if "access_token" in result:
+        return result["access_token"]
+    if result.get("error") in EXPIRY_ERRORS:
+        raise AuthExpired(mailbox)
+    raise RuntimeError(f"token refresh failed: {result.get('error')}")
+
+
+def google_refresh_is_expiry(exc: Exception) -> bool:
+    if getattr(exc, "retryable", False):
+        return False
+    return "invalid_grant" in str(exc)
+
+
 # Microsoft
 
 
@@ -80,10 +104,10 @@ def graph_auth(mailbox: str, client_id: str) -> Callable[[], str]:
         if "t" in cached:
             return cached["t"]
         accts = app.get_accounts(username=account_of(mailbox) or None)
-        result = app.acquire_token_silent(GRAPH_SCOPES, account=accts[0]) if accts else None
-        if not result or "access_token" not in result:
-            raise AuthExpired(mailbox)
-        cached["t"] = result["access_token"]
+        result = (
+            app.acquire_token_silent_with_error(GRAPH_SCOPES, account=accts[0]) if accts else None
+        )
+        cached["t"] = msal_result_or_raise(mailbox, result)
         return cached["t"]
 
     return get
@@ -143,8 +167,10 @@ def gmail_auth(mailbox: str) -> Callable[[], str]:
         )
         try:
             creds.refresh(Request())
-        except RefreshError:
-            raise AuthExpired(mailbox) from None
+        except RefreshError as e:
+            if google_refresh_is_expiry(e):
+                raise AuthExpired(mailbox) from None
+            raise RuntimeError("Google token refresh failed") from None
         cached["t"] = creds.token
         return cached["t"]
 
