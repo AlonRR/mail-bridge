@@ -1,0 +1,44 @@
+[project]
+name = "mail-bridge"
+version = "0.1.0"
+description = "Watches mailboxes read-only for registered keywords and senders and sends one fyi per match on an agent message bus."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "requests>=2.32",
+    "msal>=1.31",
+    "msal-extensions>=1.2",
+    "google-auth>=2.35",
+    "google-auth-oauthlib>=1.2",
+    "keyring>=25.4",
+    "tomli-w>=1.1",
+    "tzdata>=2024.2",
+]
+
+[project.scripts]
+mail-bridge = "mail_bridge.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mail_bridge"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = ["S101", "S603"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
