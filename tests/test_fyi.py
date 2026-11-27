@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from mail_bridge.fyi import FIELD_KEYS, bus_subject, build_body
+from mail_bridge.fyi import FIELD_KEYS, build_body, bus_subject
 
 ARGS = dict(
     name="shipping",

@@ -1,0 +1,195 @@
+"""state.db: the outbox, each mailbox's watermark and sign-in state, and senders seen.
+
+The outbox holds every message the bridge will send (bus fyi or Home Assistant notification),
+keyed so that one mail reaches one address once. A row is `queued` until its send succeeds and is
+marked `sent`; a crash in between sends it again on the next run: at-least-once (D9 (a)).
+A sent row keeps its ref and where the mail lives (for `mail-bridge read`), and drops the text.
+"""
+
+import secrets
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS outbox (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL UNIQUE,
+    channel TEXT NOT NULL,          -- 'bus' or 'ha'
+    target TEXT NOT NULL,           -- bus address, or '' for Home Assistant
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    ref TEXT UNIQUE,                -- only for mail matches
+    mailbox TEXT NOT NULL DEFAULT '',
+    provider_id TEXT NOT NULL DEFAULT '',
+    sub_name TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,           -- 'queued' or 'sent'
+    created TEXT NOT NULL,
+    sent_at TEXT,
+    bus_id TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS mailbox (
+    name TEXT PRIMARY KEY,
+    watermark TEXT,
+    status TEXT NOT NULL DEFAULT 'ok',
+    expired_since TEXT,
+    last_good TEXT,
+    last_error TEXT
+);
+CREATE TABLE IF NOT EXISTS sender_seen (
+    sub_name TEXT NOT NULL,
+    address TEXT NOT NULL,
+    PRIMARY KEY (sub_name, address)
+);
+"""
+
+
+@dataclass
+class OutRow:
+    id: int
+    key: str
+    channel: str
+    target: str
+    subject: str
+    body: str
+    ref: str | None
+    mailbox: str
+    provider_id: str
+    sub_name: str
+    status: str
+    created: str
+    sent_at: str | None
+    bus_id: str | None
+    attempts: int
+
+
+@dataclass
+class MailboxState:
+    name: str
+    watermark: datetime | None
+    status: str
+    expired_since: str | None
+    last_good: str | None
+    last_error: str | None
+
+
+def _iso(dt: datetime) -> str:
+    if dt.tzinfo is None:
+        raise ValueError("timezone-aware datetimes only")
+    return dt.isoformat()
+
+
+class State:
+    def __init__(self, path: Path):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), isolation_level=None)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript(SCHEMA)
+
+    def close(self):
+        self.db.close()
+
+    # outbox
+    def new_ref(self) -> str:
+        while True:
+            ref = secrets.token_hex(3)
+            if not self.db.execute("SELECT 1 FROM outbox WHERE ref=?", (ref,)).fetchone():
+                return ref
+
+    def enqueue(
+        self,
+        key: str,
+        channel: str,
+        target: str,
+        subject: str,
+        body: str,
+        *,
+        now: datetime,
+        ref: str | None = None,
+        mailbox: str = "",
+        provider_id: str = "",
+        sub_name: str = "",
+    ) -> bool:
+        """Queue a message once per key. False if that key was queued or sent before."""
+        cur = self.db.execute(
+            "INSERT OR IGNORE INTO outbox (key, channel, target, subject, body, ref, mailbox,"
+            " provider_id, sub_name, status, created) VALUES (?,?,?,?,?,?,?,?,?,'queued',?)",
+            (key, channel, target, subject, body, ref, mailbox, provider_id, sub_name, _iso(now)),
+        )
+        return cur.rowcount == 1
+
+    def _rows(self, where: str, args=(), order: str = "id") -> list[OutRow]:
+        cols = ", ".join(OutRow.__dataclass_fields__)
+        sql = f"SELECT {cols} FROM outbox WHERE {where} ORDER BY {order}"  # noqa: S608
+        return [OutRow(*r) for r in self.db.execute(sql, args)]
+
+    def queued(self) -> list[OutRow]:
+        return self._rows("status='queued'")
+
+    def note_attempt(self, row_id: int) -> None:
+        self.db.execute("UPDATE outbox SET attempts=attempts+1 WHERE id=?", (row_id,))
+
+    def mark_sent(self, row_id: int, bus_id: str | None, *, now: datetime) -> None:
+        self.db.execute(
+            "UPDATE outbox SET status='sent', sent_at=?, bus_id=?, subject='', body='' WHERE id=?",
+            (_iso(now), bus_id, row_id),
+        )
+
+    def by_ref(self, ref: str) -> OutRow | None:
+        rows = self._rows("ref=?", (ref,))
+        return rows[0] if rows else None
+
+    def recent_sent(self, limit: int = 10) -> list[OutRow]:
+        return self._rows("status='sent'", order=f"sent_at DESC LIMIT {int(limit)}")[::-1]
+
+    # mailboxes
+    def mailbox(self, name: str) -> MailboxState:
+        r = self.db.execute(
+            "SELECT watermark, status, expired_since, last_good, last_error FROM mailbox"
+            " WHERE name=?",
+            (name,),
+        ).fetchone()
+        if not r:
+            return MailboxState(name, None, "ok", None, None, None)
+        wm = datetime.fromisoformat(r[0]) if r[0] else None
+        return MailboxState(name, wm, r[1], r[2], r[3], r[4])
+
+    def _ensure(self, name: str) -> None:
+        self.db.execute("INSERT OR IGNORE INTO mailbox (name) VALUES (?)", (name,))
+
+    def set_watermark(self, name: str, dt: datetime) -> None:
+        self._ensure(name)
+        self.db.execute("UPDATE mailbox SET watermark=? WHERE name=?", (_iso(dt), name))
+
+    def mark_ok(self, name: str, now: datetime) -> None:
+        self._ensure(name)
+        self.db.execute(
+            "UPDATE mailbox SET status='ok', expired_since=NULL, last_good=?, last_error=NULL"
+            " WHERE name=?",
+            (_iso(now), name),
+        )
+
+    def mark_error(self, name: str, what: str) -> None:
+        self._ensure(name)
+        self.db.execute("UPDATE mailbox SET last_error=? WHERE name=?", (what[:200], name))
+
+    def mark_expired(self, name: str, now: datetime) -> bool:
+        """Mark a mailbox's sign-in expired. True only the first time, so it is reported once."""
+        self._ensure(name)
+        cur = self.db.execute(
+            "UPDATE mailbox SET status='expired', expired_since=?"
+            " WHERE name=? AND status!='expired'",
+            (_iso(now), name),
+        )
+        return cur.rowcount == 1
+
+    # senders
+    def record_sender(self, sub_name: str, address: str) -> None:
+        if address:
+            self.db.execute("INSERT OR IGNORE INTO sender_seen VALUES (?,?)", (sub_name, address))
+
+    def seen_domains(self, sub_name: str) -> set[str]:
+        rows = self.db.execute("SELECT address FROM sender_seen WHERE sub_name=?", (sub_name,))
+        return {a.rsplit("@", 1)[1] for (a,) in rows if "@" in a}

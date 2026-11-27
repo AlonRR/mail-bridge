@@ -1,0 +1,23 @@
+"""One mail as a reader hands it over. Everything in it is untrusted text from the sender."""
+
+from dataclasses import dataclass
+from datetime import datetime
+
+
+@dataclass(frozen=True)
+class Mail:
+    mailbox: str  # the local mailbox name from subscriptions.toml
+    provider_id: str  # the provider's own id (Graph immutable id, Gmail message id)
+    message_id: str | None  # RFC 5322 Message-ID header, the de-duplication key
+    sender: str  # the raw From header, display name and all
+    subject: str
+    received: datetime  # timezone-aware
+    link: str  # opens the mail in the provider's web client
+    body_text: str = ""  # plain text, for matching only; never stored, logged or sent
+
+    @property
+    def dedup_id(self) -> str:
+        """The RFC Message-ID, or (mailbox, provider id) for a mail without one."""
+        if self.message_id and self.message_id.strip():
+            return "msgid:" + self.message_id.strip().lower()
+        return f"local:{self.mailbox}:{self.provider_id}"

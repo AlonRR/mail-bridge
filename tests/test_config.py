@@ -43,19 +43,19 @@ def test_add_then_remove_roundtrip(tmp_path):
 
 def test_duplicate_name_refused(tmp_path):
     p = tmp_path / "s.toml"
-    add_subscription(p, address="machine/x", name="news", keywords=["a"], now=NOW)
+    add_subscription(p, address="machine/x", name="news", keywords=["alpha"], now=NOW)
     with pytest.raises(ConfigError):
-        add_subscription(p, address="machine/y", name="news", keywords=["b"], now=NOW)
+        add_subscription(p, address="machine/y", name="news", keywords=["beta"], now=NOW)
 
 
 @pytest.mark.parametrize(
     "kw",
     [
-        dict(address="not an address", name="n", keywords=["a"]),
-        dict(address="machine/x", name="bad\nname", keywords=["a"]),
+        dict(address="not an address", name="n", keywords=["alpha"]),
+        dict(address="machine/x", name="bad\nname", keywords=["alpha"]),
         dict(address="machine/x", name="n", keywords=[]),
-        dict(address="machine/x", name="n", keywords=["a"], senders=["not-an-address"]),
-        dict(address="machine/x", name="n", keywords=["a"], mailboxes=["nope"]),
+        dict(address="machine/x", name="n", keywords=["alpha"], senders=["not-an-address"]),
+        dict(address="machine/x", name="n", keywords=["alpha"], mailboxes=["nope"]),
     ],
 )
 def test_bad_registrations_refused(tmp_path, kw):
@@ -67,9 +67,9 @@ def test_bad_registrations_refused(tmp_path, kw):
 
 def test_allow_adds_to_known_and_to_a_set_sender_list(tmp_path):
     p = tmp_path / "s.toml"
-    add_subscription(p, address="machine/x", name="open", keywords=["a"], now=NOW)
+    add_subscription(p, address="machine/x", name="open", keywords=["alpha"], now=NOW)
     add_subscription(
-        p, address="machine/x", name="closed", keywords=["a"], senders=["@a.example"], now=NOW
+        p, address="machine/x", name="closed", keywords=["alpha"], senders=["@a.example"], now=NOW
     )
     allow_sender(p, "open", "New@B.example")
     allow_sender(p, "closed", "new@b.example")
