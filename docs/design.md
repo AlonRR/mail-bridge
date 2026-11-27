@@ -34,7 +34,11 @@ Where these differ from the sections below, these win.
   normal senders (free mail such as gmail.com and outlook.com) never becomes a known domain. At such a
   domain only an exact address can be known, and a new address there is tagged `unknown`. The list of
   shared domains ships with the bridge and can be extended locally.
-- **D10 (a):** a scheduled task on the desktop; tokens stay encrypted by Windows, nothing runs on the
+- **D10, changed 27 Nov 2026:** the owner moved the bridge to the home server ("a service perfect for a
+  server"), replacing D10 (a) below. Where on it, how its sign-ins are kept and how sessions reach
+  `mail-bridge read` are D22 to D24 (27 Nov), open. Until they are settled, the sections below still
+  describe the desktop.
+- **D10 (a), replaced:** a scheduled task on the desktop; tokens stay encrypted by Windows, nothing runs on the
   home server. (The server's boot SSD was considered: a container fits there, but the disk is
   unencrypted, single and showing small error counts; measured by its maintainers, 26 Nov.)
 - **D14 (a):** a session may fetch a matched mail's text on its own with `mail-bridge read`; each read
@@ -274,6 +278,9 @@ defences, in order:
   'mail-bridge poll'`.
 - The design page's read-aloud was recorded after approval (D15 (a)); the recording stays with the
   published page, not in git, since it reads the machine names aloud.
+
+- 27 Nov 2026: the bridge moves to the home server (D10, changed). The desktop task does nothing
+  until a mailbox is signed in there, and none will be.
 
 ## Build plan (after approval)
 
