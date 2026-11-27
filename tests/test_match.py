@@ -1,6 +1,6 @@
-from conftest import make_mail, make_sub
-
 from mail_bridge.match import matches, sender_tag
+
+from conftest import make_mail, make_sub
 
 SHARED = {"freemail.example", "webmail.example"}
 

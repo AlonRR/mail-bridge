@@ -3,12 +3,12 @@
 import json
 from datetime import UTC, datetime, timedelta
 
-from conftest import T0, make_mail, make_sub
-
 from mail_bridge.config import Config, MailboxConf
 from mail_bridge.log import EventLog
 from mail_bridge.poll import AuthExpired, run_poll
 from mail_bridge.state import State
+
+from conftest import T0, make_mail, make_sub
 
 NIGHT = datetime(2026, 11, 27, 21, 0, tzinfo=UTC)  # 23:00 in Israel
 MORNING = datetime(2026, 11, 28, 7, 5, tzinfo=UTC)  # 09:05 in Israel

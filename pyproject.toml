@@ -42,3 +42,7 @@ ignore = ["S101", "S603"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["mail_bridge"]
+known-local-folder = ["fakes", "conftest"]
