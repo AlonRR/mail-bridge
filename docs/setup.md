@@ -58,12 +58,17 @@ that is a decision for the owner, not something to work around.
 
 Mailbox names are short local labels: lowercase letters, digits and hyphens.
 
-```powershell
-uv run mail-bridge add-mailbox outlook graph
-uv run mail-bridge login outlook        # prints a link and a code: open it, enter the code, sign in
+The school mailbox goes first, because it is the one most likely to stop: since November 2020 a
+user in a work or school tenant cannot approve a new multitenant app from an unverified publisher
+unless the school's own consent policy allows it. A screen saying the app **needs admin approval**
+is that, and the next step is the owner's decision.
 
+```powershell
 uv run mail-bridge add-mailbox school graph
-uv run mail-bridge login school
+uv run mail-bridge login school         # prints a link and a code: open it, enter the code, sign in
+
+uv run mail-bridge add-mailbox outlook graph
+uv run mail-bridge login outlook
 
 uv run mail-bridge add-mailbox gmail-1 gmail
 uv run mail-bridge login gmail-1        # a browser opens: pick the account; on "Google hasn't

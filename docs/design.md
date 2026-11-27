@@ -154,8 +154,8 @@ forbids, so the bridge keeps polling at night but holds its sends in `state.db` 
 
 **The sender address.** The bus needs no registration to send from a new address on the same machine;
 an unregistered sender only prints a warning on stderr, so the bridge judges a send by its exit code,
-not by stderr (the bus's maintainers, 26 Nov 2026). Registering the address once removes the warning;
-that registry write is a build-phase step. Every body says that no reply is wanted, since nobody reads
+not by stderr (the bus's maintainers, 26 Nov 2026). Registering the address once would remove the warning;
+it is optional and not done, since sends work without it (27 Nov 2026). Every body says that no reply is wanted, since nobody reads
 the bridge's own inbox.
 
 ## Registering keywords and senders
