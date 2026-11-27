@@ -151,3 +151,17 @@ def test_poll_lock_prevents_overlap(home, fakes):
     assert run("poll", now=NOON + timedelta(minutes=1)) == 3  # another run holds the lock
     assert run("poll", now=NOON + timedelta(hours=1)) == 0  # a lock 30+ minutes old is stale
     assert not lock.exists()
+
+
+def test_status_shows_sends_failing_repeatedly(home, fakes, capsys):
+    from mail_bridge import paths
+    from mail_bridge.state import State
+
+    run("add-mailbox", "personal-gmail", "gmail")
+    st = State(paths.state_db())
+    st.enqueue("k", "ha", "", "t", "m", now=NOON)
+    for _ in range(5):
+        st.note_attempt(st.queued()[0].id)
+    st.close()
+    run("status", now=NOON)
+    assert "failing: 1 send tried 3 or more times" in capsys.readouterr().out

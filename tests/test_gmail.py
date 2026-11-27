@@ -118,3 +118,28 @@ def test_fetch_one_refuses_odd_ids():
     r, _ = reader([])
     with pytest.raises(ValueError):
         r.fetch_one("../send")
+
+
+def test_query_leaves_out_drafts_and_sent():
+    r, s = reader([(lambda u, p: u == BASE, FakeResp(200, {}))])
+    r.fetch(SINCE)
+    q = s.calls[0][1]["q"]
+    assert "-in:drafts" in q and "-in:sent" in q
+
+
+def test_draft_or_sent_label_skipped_even_if_listed():
+    draft = {**full("g1"), "labelIds": ["DRAFT"]}
+    sent = {**full("g2", "<m2@shop.example>"), "labelIds": ["SENT"]}
+    kept = {**full("g3", "<m3@shop.example>"), "labelIds": ["INBOX"]}
+    r, _ = reader(
+        [
+            (
+                lambda u, p: u == BASE,
+                FakeResp(200, {"messages": [{"id": "g1"}, {"id": "g2"}, {"id": "g3"}]}),
+            ),
+            (lambda u, p: u == BASE + "/g1", FakeResp(200, draft)),
+            (lambda u, p: u == BASE + "/g2", FakeResp(200, sent)),
+            (lambda u, p: u == BASE + "/g3", FakeResp(200, kept)),
+        ]
+    )
+    assert [m.provider_id for m in r.fetch(SINCE)] == ["g3"]

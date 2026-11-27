@@ -85,3 +85,19 @@ def test_fetch_one_refuses_odd_ids():
     r, _ = reader([])
     with pytest.raises(ValueError):
         r.fetch_one("../me/sendMail")
+
+
+def test_drafts_and_sent_items_are_skipped():
+    folders = {"sentitems": "F-SENT", "drafts": "F-DRAFT"}
+    msgs = [
+        {**MSG, "id": "in", "parentFolderId": "F-INBOX", "isDraft": False},
+        {**MSG, "id": "sent", "parentFolderId": "F-SENT", "isDraft": False},
+        {**MSG, "id": "draft", "parentFolderId": "F-DRAFT", "isDraft": True},
+    ]
+    routes = [
+        (lambda u, p, k=k: u.endswith(f"/me/mailFolders/{k}"), FakeResp(200, {"id": v}))
+        for k, v in folders.items()
+    ] + [(lambda u, p: u.endswith("/me/messages"), FakeResp(200, {"value": msgs}))]
+    r, s = reader(routes)
+    assert [m.provider_id for m in r.fetch(SINCE)] == ["in"]
+    assert "parentFolderId" in s.calls[-1][1]["$select"]

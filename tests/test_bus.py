@@ -30,6 +30,8 @@ def test_send_uses_argument_list_fyi_and_body_file():
     assert b.send("machine/x", "mail match: shipping", BODY) == "20261127T1-1"
     args, kw = run.calls[0]
     assert isinstance(args, list) and not kw.get("shell")
+    if os.name == "nt":
+        assert kw.get("creationflags", 0) & subprocess.CREATE_NO_WINDOW  # no console flash
     assert args[args.index("--kind") + 1] == "fyi"
     assert args[args.index("--from") + 1] == "machine/mail-bridge"
     assert args[args.index("--to") + 1] == "machine/x"

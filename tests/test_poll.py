@@ -214,3 +214,22 @@ def test_watermark_advances(tmp_path):
     cfg, state, readers, log = setup(tmp_path, [make_sub()], [m])
     run(cfg, state, readers, log, FakeBus())
     assert state.mailbox("personal-gmail").watermark == T0 + timedelta(seconds=30)
+
+
+def test_unknown_sender_does_not_make_its_domain_known(tmp_path):
+    m1 = make_mail(sender="x@stranger.example", provider_id="a", message_id="<a@s.example>")
+    m2 = make_mail(sender="y@stranger.example", provider_id="b", message_id="<b@s.example>")
+    cfg, state, readers, log = setup(tmp_path, [make_sub()], [m1, m2])
+    bus = FakeBus()
+    run(cfg, state, readers, log, bus)
+    tags = [ln.split(":", 1)[1].strip() for _, _, b in bus.sent for ln in b.splitlines()
+            if ln.strip().startswith("sender:")]  # fmt: skip
+    assert tags == ["unknown", "unknown"]
+    assert state.seen_domains("shipping") == set()
+
+
+def test_known_sender_domain_is_remembered(tmp_path):
+    m = make_mail(sender="orders@shop.example")
+    cfg, state, readers, log = setup(tmp_path, [make_sub(known=["orders@shop.example"])], [m])
+    run(cfg, state, readers, log, FakeBus())
+    assert state.seen_domains("shipping") == {"shop.example"}
