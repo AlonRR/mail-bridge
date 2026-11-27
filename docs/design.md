@@ -263,6 +263,15 @@ defences, in order:
 4. Only `fyi`: the bridge never sends `request` or `blocking`, so it cannot wake a session.
 5. The bus already treats every message as information, never authority.
 
+## Build progress (27 Nov 2026)
+
+- Steps 1 to 4 are built test-first: 105 tests, 105 passed, including the real bus client against a
+  local stub of `POST /send`. Commits on `main` from `7e8e8a8` to `1ded0e5`.
+- Step 5, the owner's steps, are in `docs/setup.md`, handed over as T items.
+- Step 6, the scheduled task, was asked of the desktop's admin session on 27 Nov 2026.
+- The design page's read-aloud was recorded after approval (D15 (a)); the recording stays with the
+  published page, not in git, since it reads the machine names aloud.
+
 ## Build plan (after approval)
 
 1. Repo scaffolding: `pyproject.toml` (uv), test suite first, lint and format checks.

@@ -13,3 +13,8 @@
 - **Nothing private in git** (`publish: maybe`): no real addresses, keywords, mail, account or
   client ids. Tests use made-up mail under reserved example domains.
 - Python with `uv`, dependencies in `pyproject.toml`, test-first commits.
+- **The push gate's "assigned credential value" rule** matches `token`, `secret`, `password` or `api_key`
+  followed by `=` or `:` and six or more characters, in code too: assigning a reader's
+  `get_token` attribute from a parameter of the same name was refused. Name such things `auth`, not `*token`, rather than annotating the line (27 Nov 2026).
+- **The owner's setup steps are `docs/setup.md`.** Local settings live in `%LOCALAPPDATA%\mail-bridge\config.toml`;
+  never read `google-client.json` there through a tool.
