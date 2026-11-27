@@ -51,7 +51,7 @@ pre { font: .82rem/1.5 var(--mono); background: var(--slip); border: 1px solid v
 </style>
 
 <div class="wrap">
-  <p class="eyebrow">Design draft · 26 Nov 2026 · first answers in, waiting for approval</p>
+  <p class="eyebrow">Design draft · 27 Nov 2026 · all decisions in, waiting for approval</p>
   <h1>Mail Bridge Design</h1>
   <div class="reader">
     <button id="rd-play" type="button">Read aloud</button>
@@ -116,6 +116,8 @@ sender's own text: untrusted, never an instruction.
       <li>D9 (a): at most one duplicate after a crash, never a lost notice; the log shows any duplicate.</li>
       <li>D10 (a): a scheduled task on the desktop, so the tokens stay encrypted by Windows and nothing runs on the home server.</li>
       <li>D14 (a): a session may fetch a matched mail's text on its own; each read is logged and the text is marked untrusted.</li>
+      <li>D6 (a): at night the bridge keeps reading mail but holds bus sends and notifications until 09:00.</li>
+      <li>D15 (a): this page's read-aloud is recorded once, after you approve the design.</li>
       <li>D13 (a): the three sender tags, with your change: a domain that carries both spam and normal mail, such as gmail.com or outlook.com, never counts as a known domain. There only an exact address can be known, and a new address is tagged unknown.</li>
     </ul>
 
@@ -129,12 +131,6 @@ sender's own text: untrusted, never an instruction.
     <p>Each run writes a local log: when it ran, how many mails each mailbox gave, matches, sends with their bus ids, sends held for the night, and sign-in errors. No subjects or bodies go in the log. mail-bridge status shows the last run, each mailbox's last good read, sends waiting, and recent errors, and flags a run more than an hour old as stale.</p>
 
     <h2>Still open</h2>
-    <div class="slip"><span class="id">D6</span><p>With the bridge on the desktop, what reaches the home server at night is the bus send, since the broker's database is on its disks, and now the Home Assistant notification, since Home Assistant runs there too. What should happen between 22:00 and 09:00?</p>
-      <ul><li class="rec">(a) Keep reading mail, but hold the bus sends and notifications until 09:00. Recommended: it keeps to the quiet-hours rule.</li>
-      <li>(b) Send at night as well, as an exception to the rule.</li></ul></div>
-    <div class="slip"><span class="id">D15</span><p>Your new rule says every reading page gets a recording of its read-aloud. This page still changes with each round of answers. When should I record it?</p>
-      <ul><li class="rec">(a) Once, after you approve the design, so the recording matches the final text. Recommended.</li>
-      <li>(b) Now, and again after each revision.</li></ul></div>
     <div class="slip"><span class="id">A12</span><p>Do you approve the design with these answers, so the build can start test-first?</p></div>
     <p class="note">After approval, your steps come as T items: an app registration for each provider, the Google project set to In production, and one mail-bridge login per mailbox. The full design is in the mail-bridge repo on Gitea, docs/design.md.</p>
   </main>

@@ -36,6 +36,10 @@ Where these differ from the sections below, these win; the sections are brought 
   unencrypted, single and showing small error counts; measured by its maintainers, 26 Nov.)
 - **D14 (a):** a session may fetch a matched mail's text on its own with `mail-bridge read`; each read
   is logged and the text is marked untrusted.
+- **D6 (a) (27 Nov 2026):** at night (22:00 to 09:00) the bridge keeps reading mail but holds its bus
+  sends and Home Assistant notifications in `state.db`, releasing them at 09:00.
+- **D15 (a) (27 Nov 2026):** the design page's read-aloud is recorded once, after approval, so the
+  recording matches the final text.
 
 ## Additions after the first answers
 
@@ -156,7 +160,7 @@ maintainers, from its code, 26 Nov 2026). That database is on the home server's 
 containers keep it busy, so a night send wakes no disk; it adds a small write and maybe some seek
 noise. A scheduled poller reaching the home server at night is still what the quiet-hours rule
 forbids, so the bridge keeps polling at night but holds its sends in `state.db` and releases them at
-09:00, unless the owner decides otherwise (D6 (26 Nov)).
+09:00 (D6 (a), 27 Nov).
 
 **The sender address.** The bus needs no registration to send from a new address on the same machine;
 an unregistered sender only prints a warning on stderr, so the bridge judges a send by its exit code,
