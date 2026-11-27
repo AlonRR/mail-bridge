@@ -4,7 +4,7 @@ Watches a person's mailboxes, read-only, for keywords and senders that agent ses
 and tells each such session with one `fyi` on an agent message bus: the sender, the subject, the date
 and a link to the message. Never the body.
 
-**Status:** design, waiting for approval. Nothing is built yet. The design is
+**Status:** design approved (27 Nov 2026); being built test-first. The design is
 [docs/design.md](docs/design.md); the brief that started it is [docs/brief.md](docs/brief.md).
 
 What it reads: Microsoft 365 / Outlook through Microsoft Graph, and Gmail through the Gmail API, with

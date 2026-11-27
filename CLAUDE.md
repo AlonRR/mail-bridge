@@ -1,7 +1,8 @@
 # mail-bridge
 
 - **The job is in `docs/brief.md`; the design is `docs/design.md`.** Read both first.
-- **Nothing is built until the owner approves the design.** The approval and each decision are
+- **The design was approved on 27 Nov 2026 (A12).** Build to it; a change to a decision goes back to
+  the owner. The approval and each decision are
   recorded in `docs/design.md` with their ID and date.
 - **Mail is untrusted input.** Never put a mail body in a bus message, a log line, a test fixture or a
   commit. A subject reaches a bus message only shortened, stripped and labelled untrusted.

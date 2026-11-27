@@ -5,6 +5,6 @@ projects:
   - name:     Mail bridge
     kind:     build
     state:    active
-    next:     "owner approves docs/design.md, then build test-first"
+    next:     "build test-first per docs/design.md (approved A12, 27 Nov 2026)"
     trackers: [docs/design.md, docs/brief.md]
-    review:   2026-11-26
+    review:   2026-11-27
