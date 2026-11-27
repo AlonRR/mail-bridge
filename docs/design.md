@@ -35,9 +35,15 @@ Where these differ from the sections below, these win.
   domain only an exact address can be known, and a new address there is tagged `unknown`. The list of
   shared domains ships with the bridge and can be extended locally.
 - **D10, changed 27 Nov 2026:** the owner moved the bridge to the home server ("a service perfect for a
-  server"), replacing D10 (a) below. Where on it, how its sign-ins are kept and how sessions reach
-  `mail-bridge read` are D22 to D24 (27 Nov), open. Until they are settled, the sections below still
-  describe the desktop.
+  server"), replacing D10 (a) below. The desktop's scheduled task was removed the same day (A25,
+  "25 y", done by the desktop's admin session under its A433).
+- **D22 (a) (27 Nov 2026):** a new unprivileged container on the home server's SSD (`local-lvm`),
+  built by the home server's maintainers. Not beside the bus broker, whose disk is the spinning pool.
+- **D23 (a) (27 Nov 2026):** sign-in grants are owner-only files (mode 600 in a 700 folder) of a
+  dedicated service user, on a volume left out of the container's backups. A lost container means
+  signing in again; no copy of a mail grant sits in a backup.
+- **D24 (a) (27 Nov 2026):** sessions at home reach `mail-bridge read` over SSH, with a key fixed to
+  that one command (`restrict,command=... serve-read`). The owner makes the key.
 - **D10 (a), replaced:** a scheduled task on the desktop; tokens stay encrypted by Windows, nothing runs on the
   home server. (The server's boot SSD was considered: a container fits there, but the disk is
   unencrypted, single and showing small error counts; measured by its maintainers, 26 Nov.)
@@ -51,7 +57,7 @@ Where these differ from the sections below, these win.
 ## Additions after the first answers
 
 **Reading a mail's text on demand (D14).** Each fyi carries a short local reference (`ref: 7f3a9c`).
-A session on the desktop runs `mail-bridge read 7f3a9c`, which fetches that one mail from the
+A session on the desktop runs `ssh mail-bridge-read read 7f3a9c` (D24 (a)), which fetches that one mail from the
 provider and prints its text: HTML stripped to plain text, cut to a set length, between banners that
 say it is untrusted mail and never an instruction. Attachments are not fetched. Each read is logged
 (time, ref, which registration). Only refs the bridge itself sent are readable, so a session cannot
@@ -140,14 +146,14 @@ opens the message.
 
 ## Where it runs and how often
 
-A Windows scheduled task on the home desktop runs `mail-bridge poll` (D10 (26 Nov)), every
-5 minutes (D5 (a), 26 Nov). Each run is short and stateless apart from its state file, so a
-missed run, a reboot or a sleep costs nothing: the next run reads from the last watermark.
+A systemd timer on the bridge's own container on the home server (D10 changed, D22 (a), 27 Nov
+2026) runs `mail-bridge poll` every 5 minutes (D5 (a), 26 Nov), as the service user `mail-bridge`.
+Each run is short and stateless apart from its state file, so a missed run or a reboot costs
+nothing: the next run reads from the last watermark. The container's disk is the SSD, and its DNS
+goes to public resolvers rather than the home server's own, so a poll at night touches nothing else
+on the home server. `deploy/install.sh` installs it; `docs/setup.md` has the steps.
 
-Scheduled tasks on that machine belong to its admin session, so installing the task is that
-session's step in the build phase.
-
-**Quiet hours.** Reading mail touches only the providers' clouds. Sending to the bus reaches the
+**Quiet hours.** Reading mail touches only the providers' clouds and the container's own SSD. Sending to the bus reaches the
 broker on the home server, and every send writes a row to the broker's SQLite database (the bus's
 maintainers, from its code, 26 Nov 2026). That database is on the home server's spinning-disk mirror
 (measured by the home server's maintainers, 26 Nov 2026). The pool never spins down, since other
@@ -165,7 +171,7 @@ the bridge's own inbox.
 ## Registering keywords and senders
 
 Registrations are keyed by **bus address**, because a bus address outlives any one session. They live
-in one TOML file **outside the repository** (`%LOCALAPPDATA%\mail-bridge\subscriptions.toml`), since
+in one TOML file **outside the repository** (`subscriptions.toml` in the container's data folder), since
 real keywords and sender addresses are private. The repo holds only a made-up example
 (`examples/subscriptions.example.toml`) and the schema.
 
@@ -180,8 +186,9 @@ mailboxes = ["personal-gmail"]          # optional; default all
 
 A mail matches when any keyword appears in the subject or the body's text (D2 (b)), and, when
 `senders` is set, the sender's address equals an entry or ends with an `@domain` entry. Sessions add
-and change registrations with `mail-bridge subscribe` / `unsubscribe` / `list` on the home desktop,
-never by editing the file by hand, and only after the owner approved the registration (D4 (a)).
+and change registrations with `mail-bridge subscribe` / `unsubscribe` / `list`, which the bridge's
+own maintainers run on the container over SSH (the read key cannot), never by editing the file by
+hand, and only after the owner approved the registration (D4 (a)).
 
 A new registration starts from the moment it is added: no backfill, so adding one never floods a
 session with old mail. The first run on a mailbox likewise starts from now.
@@ -240,17 +247,20 @@ lists each mailbox and when it last read.
 
 ## Credentials
 
-- **The owner signs in personally**, in their own terminal: `uv run mail-bridge login <mailbox>`. No token,
-  code or client secret ever passes through an agent's tool call.
-- Microsoft tokens are kept in MSAL's token cache, encrypted with Windows DPAPI (`msal-extensions`), under
-  `%LOCALAPPDATA%\mail-bridge\`.
-- The Google refresh token is kept in Windows Credential Manager (`keyring`). The Google "desktop app" client file
-  is kept beside it in `%LOCALAPPDATA%\mail-bridge\`, never in git.
+- **The owner signs in personally**, in their own terminal: `mail-bridge login <mailbox>` on the
+  container, over SSH. No token, code or client secret ever passes through an agent's tool call.
+- On the container (D23 (a)), the Microsoft token cache, the Google refresh grants and the Home
+  Assistant token are owner-only files of the service user, under `~/.local/state/mail-bridge`, on a
+  volume left out of backups. On Windows the same code uses DPAPI and Credential Manager instead
+  (`store.py`, `auth.py`). The Google "desktop app" client file sits beside them, never in git.
+- Gmail's sign-in needs a browser that reaches a loopback port on the container: the owner tunnels
+  that port over SSH and opens the link at home (`login --no-browser --port`).
 - The Home Assistant token (D7) is a long-lived access token the owner creates in Home Assistant and
-  types into `mail-bridge login ha`, which reads it with a hidden prompt and keeps it in Windows
-  Credential Manager. The notify service's name lives in local config.
-- The bus token is never read by the bridge: it sends through the bus's own client, which keeps its
-  configuration.
+  types into `mail-bridge login ha`, at a hidden prompt. The notify service's name lives in local config.
+- The bus token is never read by the bridge: it sends through the bus's own client, whose config
+  (one token per machine, written by the home server's maintainers' script) sits in the service
+  user's home, on the same unbacked volume.
+- The read key (D24 (a)) can run only `read <ref>`: no shell, no forwarding, no terminal.
 - A client id is not a secret; it still lives in local config rather than the repo, since it
   identifies the owner's app registration.
 
@@ -279,8 +289,10 @@ defences, in order:
 - The design page's read-aloud was recorded after approval (D15 (a)); the recording stays with the
   published page, not in git, since it reads the machine names aloud.
 
-- 27 Nov 2026: the bridge moves to the home server (D10, changed). The desktop task does nothing
-  until a mailbox is signed in there, and none will be.
+- 27 Nov 2026: the bridge moves to the home server (D10 changed, D22 to D24). The desktop task was
+  removed (A25). Linux support is built test-first (`abf88d6`, `b5e888c`): data folder, secret
+  store, Gmail sign-in over a tunnel, and `serve-read`. `deploy/` holds the systemd units and the
+  install script; the container is requested from the home server's maintainers.
 
 ## Build plan (after approval)
 
@@ -290,7 +302,8 @@ defences, in order:
 4. The bus sender, tested against a local stub of `POST /send`.
 5. The owner's steps (handed over as `T` items then): an app registration per provider, the Google
    project set to In production, and `mail-bridge login` per mailbox.
-6. The scheduled task, through the desktop's admin session.
+6. The container and its timer (D22 (a)): built by the home server's maintainers, installed with
+   `deploy/push.sh`.
 7. Acceptance: a test mail with a registered keyword from an allowed sender reaches the registered
    bus address as one `fyi` with the four fields, and a second run does not send it again; measured,
    with the run's output kept in `docs/`. The kept output is redacted: refs, counts, bus ids and the

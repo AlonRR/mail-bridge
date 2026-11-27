@@ -16,5 +16,8 @@
 - **The push gate's "assigned credential value" rule** matches `token`, `secret`, `password` or `api_key`
   followed by `=` or `:` and six or more characters, in code too: assigning a reader's
   `get_token` attribute from a parameter of the same name was refused. Name such things `auth`, not `*token`, rather than annotating the line (27 Nov 2026).
-- **The owner's setup steps are `docs/setup.md`.** Local settings live in `%LOCALAPPDATA%\mail-bridge\config.toml`;
-  never read `google-client.json` there through a tool.
+- **The owner's setup steps are `docs/setup.md`.** The bridge runs on a Linux container on the
+  home server (D22 (a), 27 Nov 2026), installed by `deploy/push.sh`; its settings are `config.toml`
+  in the service user's `~/.local/state/mail-bridge`. Never read `google-client.json` or anything
+  under `grants/` there through a tool. The old `%LOCALAPPDATA%\mail-bridge` copy on the desktop
+  is unused.

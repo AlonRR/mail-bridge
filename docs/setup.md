@@ -1,12 +1,18 @@
 # Setting up mail-bridge
 
-The owner's steps, done once, by hand. None of them runs through an agent: every sign-in and every
-secret is typed by the owner in their own terminal or browser. Run commands from the repo folder in
-your own PowerShell window, not through an agent's `!` prompt, so sign-in codes stay out of any
-transcript.
+The owner's steps, done once, by hand. None of them runs through an agent: every sign-in, key and
+secret is typed by the owner in their own terminal or browser, in your own terminal window, not
+through an agent's `!` prompt, so sign-in codes stay out of any transcript.
 
-The data folder is `%LOCALAPPDATA%\mail-bridge`. Its `config.toml` holds the local settings
-(bus addresses, Home Assistant URL and notify service, the Microsoft client id).
+The bridge runs on a small Linux container on the home server, on its SSD (D22 (a), 27 Nov 2026).
+Below, `<ct>` is that container's SSH address as root, and `<machine>` its bus machine name; both
+come from the home server's maintainers when they build it. On the container:
+
+- the code is in `/opt/mail-bridge`, installed by `deploy/push.sh <ct>` from a clone at home;
+- the service user `mail-bridge` has its home at `/var/lib/mail-bridge`, a volume left out of
+  backups (D23 (a)); the bridge's files are in `~/.local/state/mail-bridge` there;
+- as root, `mail-bridge <command>` runs the bridge as the service user;
+- a systemd timer, `mail-bridge-poll.timer`, runs a poll every 5 minutes.
 
 Checked 27 Nov 2026 from search summaries of the providers' help pages; a step that looks different
 on screen is reported back rather than guessed.
@@ -21,15 +27,15 @@ on screen is reported back rather than guessed.
      accounts** (so the school account and the personal one both work).
    - Redirect URI: leave empty.
    - **Register.**
-3. On the app's **Overview**, copy the **Application (client) ID**. It is not a secret. Put it in
-   `config.toml` under `[graph]` as `client_id = "..."`.
+3. On the app's **Overview**, copy the **Application (client) ID**. It is not a secret; it goes in
+   the container's `config.toml` (step 4).
 4. **Authentication → Advanced settings → Allow public client flows: Yes → Save.** This allows the
    device-code sign-in with no client secret.
 5. **API permissions → Add a permission → Microsoft Graph → Delegated permissions →** tick
    **Mail.Read** and **offline_access** → **Add permissions.** Do not add any permission that can
    send, move or delete mail.
 
-If the school sign-in (step 4 below) says the app needs an administrator's approval, stop there:
+If the school sign-in (step 6 below) says the app needs an administrator's approval, stop there:
 that is a decision for the owner, not something to work around.
 
 ## 2. Google: one project for every Gmail account
@@ -44,17 +50,56 @@ that is a decision for the owner, not something to work around.
 5. **Audience → Publish app → In production.** In *Testing* the sign-in expires every 7 days.
    The app stays unverified; that only means a warning screen at sign-in.
 6. **Clients → Create client → Application type: Desktop app**, name `mail-bridge` → **Create →
-   Download JSON.** Save it as `%LOCALAPPDATA%\mail-bridge\google-client.json`. Keep it out of
-   git and out of chat.
+   Download JSON.** Keep it out of git and out of chat. Step 4 copies it to the container.
 
-## 3. Home Assistant: a token for the sign-in-expired notification
+## 3. Install on the container
+
+From a clone of this repo at home, once the container exists:
+
+```bash
+deploy/push.sh <ct>        # ships the committed tree and runs deploy/install.sh as root
+```
+
+It is safe to run again: it updates the code and leaves the data folder alone.
+
+## 4. Settings and the Google client file
+
+Copy the Google client file in, owner-only, without it passing through a terminal:
+
+```bash
+ssh <ct> 'install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
+  /var/lib/mail-bridge/.local/state/mail-bridge/google-client.json' < path/to/the/download.json
+```
+
+The settings file, `/var/lib/mail-bridge/.local/state/mail-bridge/config.toml`, holds no secret;
+the bridge's maintainers can write it once the container's machine name and the client id are
+known. Its shape:
+
+```toml
+[bus]
+from = "<machine>/mail-bridge"
+admin = "<admin session's bus address>"
+
+[graph]
+client_id = "<the Application (client) ID from step 1>"
+
+[ha]
+url = "http://<home assistant address>:8123"
+service = "<notify service of the phone>"
+
+[mail]
+timezone = "Asia/Jerusalem"
+read_limit = 8000
+```
+
+## 5. Home Assistant: a token for the sign-in-expired notification
 
 1. In Home Assistant, open your **profile** (bottom left) → **Security** → **Long-lived access
    tokens → Create token**, name `mail-bridge`, and copy it.
-2. In your terminal: `uv run mail-bridge login ha`, and paste it at the hidden prompt. It goes to
-   Windows Credential Manager.
+2. `ssh -t <ct> mail-bridge login ha`, and paste it at the hidden prompt. It is stored in an
+   owner-only file on the container.
 
-## 4. Each mailbox
+## 6. Each mailbox
 
 Mailbox names are short local labels: lowercase letters, digits and hyphens.
 
@@ -63,30 +108,72 @@ user in a work or school tenant cannot approve a new multitenant app from an unv
 unless the school's own consent policy allows it. A screen saying the app **needs admin approval**
 is that, and the next step is the owner's decision.
 
-```powershell
-uv run mail-bridge add-mailbox school graph
-uv run mail-bridge login school         # prints a link and a code: open it, enter the code, sign in
+Microsoft mailboxes sign in with a code, so they work straight over SSH:
 
-uv run mail-bridge add-mailbox outlook graph
-uv run mail-bridge login outlook
+```bash
+ssh -t <ct> mail-bridge add-mailbox school graph
+ssh -t <ct> mail-bridge login school     # prints a link and a code: open it at home, enter the code
+ssh -t <ct> mail-bridge add-mailbox outlook graph
+ssh -t <ct> mail-bridge login outlook
+```
 
-uv run mail-bridge add-mailbox gmail-1 gmail
-uv run mail-bridge login gmail-1        # a browser opens: pick the account; on "Google hasn't
-                                        # verified this app", Advanced -> Go to mail-bridge
-# ...repeat add-mailbox and login for each Gmail account (gmail-2, gmail-3, ...)
+Gmail signs in through a browser that must reach a port on the container, so tunnel it:
+
+```bash
+ssh -t -L 8765:localhost:8765 <ct>       # keep this open; in it:
+mail-bridge add-mailbox gmail-1 gmail
+mail-bridge login gmail-1 --no-browser --port 8765
+# open the printed link in your browser at home, pick the account; on "Google hasn't verified
+# this app", Advanced -> Go to mail-bridge. Repeat for gmail-2, gmail-3, ...
 ```
 
 A mailbox's first run reads nothing old: it starts from that moment.
 
-## 5. Check
+## 7. The read key for sessions at home
 
-```powershell
-uv run mail-bridge poll     # one run
-uv run mail-bridge status   # each mailbox should say ok
+Sessions on the home desktop fetch a matched mail's text with `mail-bridge read <ref>` over SSH,
+through a key that can run nothing else (D24 (a), 27 Nov 2026). On the desktop:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C mail-bridge-read -f ~/.ssh/mail-bridge-read
+```
+
+- `-t ed25519`: a small modern key. `-N ""`: no passphrase, so a session can use it unattended;
+  what limits it is the line below, which lets it run only `read <ref>`, with no shell, no
+  forwarding and no terminal.
+- `-f`: its own file, so it is never offered for anything else.
+
+Then put its public half on the container, behind the fixed command:
+
+```bash
+printf 'restrict,command="/opt/mail-bridge/venv/bin/python -m mail_bridge serve-read" %s\n' \
+  "$(cat ~/.ssh/mail-bridge-read.pub)" |
+  ssh <ct> 'install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
+    /var/lib/mail-bridge/.ssh/authorized_keys'
+```
+
+And an entry in the desktop's `~/.ssh/config`:
+
+```
+Host mail-bridge-read
+    HostName <the container's address>
+    User mail-bridge
+    IdentityFile ~/.ssh/mail-bridge-read
+    IdentitiesOnly yes
+```
+
+A session then runs `ssh mail-bridge-read read 7f3a9c`. Anything else is refused.
+
+## 8. Check
+
+```bash
+ssh <ct> systemctl start mail-bridge-poll.service    # one run now
+ssh <ct> mail-bridge status                          # each mailbox should say ok
+ssh mail-bridge-read status                          # must be refused
 ```
 
 ## When a sign-in expires
 
 The bridge stops reading that mailbox, sends one Home Assistant notification and one bus `fyi` to
 the desktop's admin session (both wait for 09:00 at night), and carries on with the others. Run
-`uv run mail-bridge login <mailbox>` again.
+the mailbox's `login` again, as in step 6.

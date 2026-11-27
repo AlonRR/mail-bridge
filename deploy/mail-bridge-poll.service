@@ -1,0 +1,22 @@
+[Unit]
+Description=mail-bridge: one poll of the mailboxes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=mail-bridge
+Group=mail-bridge
+# systemd does not set HOME from User=; the bus client and the data folder both need it.
+Environment=HOME=/var/lib/mail-bridge
+UMask=0077
+ExecStart=/opt/mail-bridge/venv/bin/python -m mail_bridge poll
+# 3: another poll still holds the lock, which is not a failure.
+SuccessExitStatus=3
+TimeoutStartSec=240
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/mail-bridge
+PrivateTmp=yes
+PrivateDevices=yes
