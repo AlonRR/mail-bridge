@@ -3,6 +3,9 @@
 import argparse
 import json
 import os
+import re
+import shlex
+import shutil
 import sys
 from datetime import UTC, datetime, timedelta
 
@@ -19,13 +22,16 @@ LOCK_STALE = timedelta(minutes=30)
 # Factories, replaced by fakes in tests.
 
 
+def default_bus_exe(os_name: str, env, which=shutil.which) -> str:
+    if os_name == "nt":
+        return os.path.join(env.get("LOCALAPPDATA", ""), "agent-msg-bus", "agent-msg-bus.exe")
+    return which("agent-msg-bus") or "/usr/local/bin/agent-msg-bus"
+
+
 def make_bus(cfg: C.Config):
     from .bus import BusSender
 
-    exe = cfg.bus_exe or os.path.join(
-        os.environ.get("LOCALAPPDATA", ""), "agent-msg-bus", "agent-msg-bus.exe"
-    )
-    return BusSender(exe, cfg.from_address)
+    return BusSender(cfg.bus_exe or default_bus_exe(os.name, os.environ), cfg.from_address)
 
 
 def make_notifier(cfg: C.Config):
@@ -235,9 +241,27 @@ def cmd_login(a, now):
     if mb.provider == "graph":
         auth.graph_login(mb.name, cfg.graph_client_id)
     else:
-        auth.gmail_login(mb.name)
+        if a.no_browser and not a.port:
+            print("--no-browser needs --port, the port you tunnel over SSH", file=sys.stderr)
+            return 2
+        auth.gmail_login(mb.name, open_browser=not a.no_browser, port=a.port)
     State(paths.state_db()).mark_ok(mb.name, now)
     return 0
+
+
+_REF = re.compile(r"^[0-9a-f]{6}$")
+
+
+def cmd_serve_read(a, now):
+    """The SSH forced command (D24 (a)): sessions at home may run `read <ref>`, nothing else."""
+    try:
+        words = shlex.split(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
+    except ValueError:
+        words = []
+    if len(words) != 2 or words[0] != "read" or not _REF.match(words[1]):
+        print("mail-bridge over SSH runs only 'read <ref>'", file=sys.stderr)
+        return 2
+    return cmd_read(argparse.Namespace(ref=words[1]), now)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -248,6 +272,12 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("provider", choices=C.PROVIDERS)
     x = sub.add_parser("login", help="sign in a mailbox (or 'ha'), in your own terminal")
     x.add_argument("mailbox")
+    x.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="Gmail on a machine without a browser: print the link instead",
+    )
+    x.add_argument("--port", type=int, default=0, help="Gmail: the loopback port to tunnel")
     x = sub.add_parser("subscribe", help="add a registration, after the owner approved it")
     x.add_argument("--address", required=True)
     x.add_argument("--name", required=True)
@@ -268,13 +298,14 @@ def build_parser() -> argparse.ArgumentParser:
     x = sub.add_parser("read", help="print the text of a mail the bridge sent as an fyi")
     x.add_argument("ref")
     sub.add_parser("status")
+    sub.add_parser("serve-read", help="the SSH forced command: allows only 'read <ref>'")
     return p
 
 
 COMMANDS = {
     "add-mailbox": cmd_add_mailbox, "login": cmd_login, "subscribe": cmd_subscribe,
     "unsubscribe": cmd_unsubscribe, "list": cmd_list, "allow": cmd_allow, "block": cmd_block,
-    "poll": cmd_poll, "read": cmd_read, "status": cmd_status,
+    "poll": cmd_poll, "read": cmd_read, "status": cmd_status, "serve-read": cmd_serve_read,
 }  # fmt: skip
 
 

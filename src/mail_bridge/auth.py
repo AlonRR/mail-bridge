@@ -1,24 +1,25 @@
 """Signing in and getting access for each mailbox. Run by the owner in their own terminal.
 
 - Microsoft: MSAL device-code flow as a public client (no client secret). The token cache is
-  encrypted with Windows DPAPI through msal-extensions.
-- Google: the installed-app flow on a loopback port. The refresh grant is kept in Windows
-  Credential Manager through keyring; the Google desktop client file stays in the data folder.
-- Home Assistant: a long-lived access token typed at a hidden prompt, kept in Credential Manager.
+  encrypted with Windows DPAPI through msal-extensions on Windows; on Linux it is an owner-only
+  file in the data folder (D23 (a), 27 Nov 2026).
+- Google: the installed-app flow on a loopback port. On a machine without a browser, the owner
+  tunnels that port over SSH and opens the printed link at home (`--no-browser --port`). The
+  refresh grant is kept in the secret store (`store.py`); the Google desktop client file stays in
+  the data folder.
+- Home Assistant: a long-lived access token typed at a hidden prompt, kept in the secret store.
 
 Nothing here prints a credential. Library logging stays at its default level (warnings only).
 """
 
 import getpass
 import json
+import os
 from collections.abc import Callable
 
-import keyring
-
-from . import paths
+from . import paths, store
 from .poll import AuthExpired
 
-KEYRING_SERVICE = "mail-bridge"
 GRAPH_SCOPES = ["Mail.Read"]  # MSAL adds offline_access, openid and profile itself
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"  # noqa: S105 - a public endpoint
@@ -64,17 +65,31 @@ def google_refresh_is_expiry(exc: Exception) -> bool:
     return "invalid_grant" in str(exc)
 
 
+def secret_store():
+    return store.for_platform(os.name, paths.secrets_dir())
+
+
 # Microsoft
+
+
+def msal_persistence(path: str, os_name: str):
+    from msal_extensions import FilePersistence, FilePersistenceWithDataProtection
+
+    if os_name == "nt":
+        return FilePersistenceWithDataProtection(path)
+    return FilePersistence(path)
 
 
 def _msal_app(client_id: str):
     import msal
-    from msal_extensions import FilePersistenceWithDataProtection, PersistedTokenCache
+    from msal_extensions import PersistedTokenCache
 
     if not client_id:
         raise SystemExit("set [graph] client_id in config.toml first (see docs/setup.md)")
     paths.home().mkdir(parents=True, exist_ok=True)
-    cache = PersistedTokenCache(FilePersistenceWithDataProtection(str(paths.msal_cache())))
+    if os.name != "nt":
+        os.chmod(paths.home(), 0o700)
+    cache = PersistedTokenCache(msal_persistence(str(paths.msal_cache()), os.name))
     return msal.PublicClientApplication(
         client_id, authority="https://login.microsoftonline.com/common", token_cache=cache
     )
@@ -124,15 +139,18 @@ def _client() -> dict:
     return data.get("installed") or data.get("web") or {}
 
 
-def gmail_login(mailbox: str) -> None:
+def gmail_login(mailbox: str, open_browser: bool = True, port: int = 0) -> None:
     import requests
     from google_auth_oauthlib.flow import InstalledAppFlow
 
     flow = InstalledAppFlow.from_client_secrets_file(str(paths.google_client()), GMAIL_SCOPES)
-    creds = flow.run_local_server(port=0, open_browser=True, prompt="consent")
+    if not open_browser:
+        print(f"On your own computer run: ssh -L {port}:localhost:{port} <this machine>, then open"
+              " the link below there.", flush=True)  # fmt: skip
+    creds = flow.run_local_server(port=port, open_browser=open_browser, prompt="consent")
     if not creds.refresh_token:
         raise SystemExit("Google gave no refresh grant; sign in again")
-    keyring.set_password(KEYRING_SERVICE, f"gmail:{mailbox}", creds.refresh_token)
+    secret_store().set(f"gmail:{mailbox}", creds.refresh_token)
     r = requests.get(
         "https://gmail.googleapis.com/gmail/v1/users/me/profile",
         headers={"Authorization": f"Bearer {creds.token}"},
@@ -153,7 +171,7 @@ def gmail_auth(mailbox: str) -> Callable[[], str]:
         from google.auth.transport.requests import Request
         from google.oauth2.credentials import Credentials
 
-        grant = keyring.get_password(KEYRING_SERVICE, f"gmail:{mailbox}")
+        grant = secret_store().get(f"gmail:{mailbox}")
         if not grant:
             raise AuthExpired(mailbox)
         c = _client()
@@ -184,13 +202,13 @@ def ha_login() -> None:
     value = getpass.getpass("Home Assistant long-lived access token (hidden): ").strip()
     if not value:
         raise SystemExit("nothing entered")
-    keyring.set_password(KEYRING_SERVICE, "home-assistant", value)
-    print("Stored in Windows Credential Manager.")
+    secret_store().set("home-assistant", value)
+    print("Stored." if os.name != "nt" else "Stored in Windows Credential Manager.")
 
 
 def ha_auth() -> Callable[[], str]:
     def get() -> str:
-        value = keyring.get_password(KEYRING_SERVICE, "home-assistant")
+        value = secret_store().get("home-assistant")
         if not value:
             raise RuntimeError("no Home Assistant token stored: run mail-bridge login ha")
         return value

@@ -1,18 +1,24 @@
 """Where the bridge keeps its local files: registrations, settings, state, log and token cache.
 
-All of it is outside git: %LOCALAPPDATA%\\mail-bridge, or MAIL_BRIDGE_HOME when set (tests).
+All of it is outside git: %LOCALAPPDATA%\\mail-bridge on Windows; on Linux
+$XDG_STATE_HOME/mail-bridge or ~/.local/state/mail-bridge (on the home server, ~ is the volume
+left out of backups); or MAIL_BRIDGE_HOME when set (tests).
 """
 
 import os
 from pathlib import Path
 
 
-def home() -> Path:
-    override = os.environ.get("MAIL_BRIDGE_HOME")
-    if override:
-        return Path(override)
-    base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-    return Path(base) / "mail-bridge"
+def home(env=None, os_name: str | None = None) -> Path:
+    env = os.environ if env is None else env
+    os_name = os_name or os.name
+    if env.get("MAIL_BRIDGE_HOME"):
+        return Path(env["MAIL_BRIDGE_HOME"])
+    if os_name == "nt":
+        return Path(env.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "mail-bridge"
+    if env.get("XDG_STATE_HOME"):
+        return Path(env["XDG_STATE_HOME"]) / "mail-bridge"
+    return Path(env.get("HOME") or Path.home()) / ".local" / "state" / "mail-bridge"
 
 
 def subscriptions() -> Path:
@@ -45,3 +51,7 @@ def google_client() -> Path:
 
 def accounts() -> Path:
     return home() / "accounts.json"
+
+
+def secrets_dir() -> Path:
+    return home() / "grants"
