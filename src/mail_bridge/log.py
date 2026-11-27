@@ -12,15 +12,16 @@ ALLOWED = {
 
 
 class EventLog:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, clock=None):
         self.path = Path(path)
+        self.clock = clock or (lambda: datetime.now(UTC))
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     def write(self, event: str, **fields) -> None:
         bad = set(fields) - ALLOWED
         if bad:
             raise ValueError(f"log fields not allowed: {sorted(bad)}")
-        rec = {"time": datetime.now(UTC).isoformat(timespec="seconds"), "event": event, **fields}
+        rec = {"time": self.clock().isoformat(timespec="seconds"), "event": event, **fields}
         with open(self.path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
