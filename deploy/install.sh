@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install or update mail-bridge on its Linux container. Run as root on the container, on stdin:
-#   deploy/push.sh <host>      (from a clone: streams the tree, then runs this)
+#   deploy/push.sh <node> <ctid>   (from a clone: streams the tree, then runs this)
 # Idempotent: a second run updates the code and leaves the data folder alone.
 # It never touches a sign-in grant, the bus config or a key.
 set -euo pipefail

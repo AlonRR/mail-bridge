@@ -3,8 +3,9 @@
 - Microsoft: MSAL device-code flow as a public client (no client secret). The token cache is
   encrypted with Windows DPAPI through msal-extensions on Windows; on Linux it is an owner-only
   file in the data folder (D23 (a), 27 Nov 2026).
-- Google: the installed-app flow on a loopback port. On a machine without a browser, the owner
-  tunnels that port over SSH and opens the printed link at home (`--no-browser --port`). The
+- Google: the installed-app flow on a loopback port. On the container, which no browser at home
+  can reach, the owner opens the printed link at home and pastes back the address the browser
+  ends on (`--no-browser --port`). The
   refresh grant is kept in the secret store (`store.py`); the Google desktop client file stays in
   the data folder.
 - Home Assistant: a long-lived access token typed at a hidden prompt, kept in the secret store.
@@ -139,25 +140,52 @@ def _client() -> dict:
     return data.get("installed") or data.get("web") or {}
 
 
-def gmail_login(mailbox: str, open_browser: bool = True, port: int = 0) -> None:
-    import requests
-    from google_auth_oauthlib.flow import InstalledAppFlow
+def _ask_hidden(prompt: str) -> str:
+    return getpass.getpass(prompt).strip()
 
-    flow = InstalledAppFlow.from_client_secrets_file(str(paths.google_client()), GMAIL_SCOPES)
-    if not open_browser:
-        print(f"On your own computer run: ssh -L {port}:localhost:{port} <this machine>, then open"
-              " the link below there.", flush=True)  # fmt: skip
-    creds = flow.run_local_server(port=port, open_browser=open_browser, prompt="consent")
-    if not creds.refresh_token:
-        raise SystemExit("Google gave no refresh grant; sign in again")
-    secret_store().set(f"gmail:{mailbox}", creds.refresh_token)
+
+def _profile_address(creds) -> str:
+    import requests
+
     r = requests.get(
         "https://gmail.googleapis.com/gmail/v1/users/me/profile",
         headers={"Authorization": f"Bearer {creds.token}"},
         timeout=30,
     )
-    if r.ok:
-        _save_account(mailbox, r.json().get("emailAddress", ""))
+    return r.json().get("emailAddress", "") if r.ok else ""
+
+
+def _paste_sign_in(flow, port: int):
+    """Sign in with no listener: the browser ends on a localhost page that does not load, and the
+    owner pastes its address here. Used on the container, which no browser at home can reach."""
+    flow.redirect_uri = f"http://localhost:{port}/"
+    url, _ = flow.authorization_url(prompt="consent", access_type="offline")
+    print("Open this link in your browser and sign in:", flush=True)
+    print(url, flush=True)
+    print("The browser then ends on a page that does not load. Copy that page's whole address",
+          flush=True)  # fmt: skip
+    pasted = _ask_hidden("and paste it here (hidden): ")
+    if not pasted.startswith((f"http://localhost:{port}/", f"https://localhost:{port}/")):
+        raise SystemExit(f"that is not the http://localhost:{port}/ address; sign in again")
+    # oauthlib takes only https; the library's own loopback flow makes the same swap.
+    flow.fetch_token(authorization_response=pasted.replace("http://", "https://", 1))
+    return flow.credentials
+
+
+def gmail_login(mailbox: str, open_browser: bool = True, port: int = 0) -> None:
+    from google_auth_oauthlib.flow import InstalledAppFlow
+
+    flow = InstalledAppFlow.from_client_secrets_file(str(paths.google_client()), GMAIL_SCOPES)
+    if open_browser:
+        creds = flow.run_local_server(port=port, open_browser=True, prompt="consent")
+    else:
+        creds = _paste_sign_in(flow, port)
+    if not creds.refresh_token:
+        raise SystemExit("Google gave no refresh grant; sign in again")
+    secret_store().set(f"gmail:{mailbox}", creds.refresh_token)
+    address = _profile_address(creds)
+    if address:
+        _save_account(mailbox, address)
     print(f"Signed in mailbox {mailbox}.")
 
 

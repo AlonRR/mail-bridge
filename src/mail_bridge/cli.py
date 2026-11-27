@@ -242,7 +242,9 @@ def cmd_login(a, now):
         auth.graph_login(mb.name, cfg.graph_client_id)
     else:
         if a.no_browser and not a.port:
-            print("--no-browser needs --port, the port you tunnel over SSH", file=sys.stderr)
+            print(
+                "--no-browser needs --port, the localhost port to put in the link", file=sys.stderr
+            )
             return 2
         auth.gmail_login(mb.name, open_browser=not a.no_browser, port=a.port)
     State(paths.state_db()).mark_ok(mb.name, now)
@@ -275,9 +277,9 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument(
         "--no-browser",
         action="store_true",
-        help="Gmail on a machine without a browser: print the link instead",
+        help="Gmail on a machine without a browser: print the link, paste the result back",
     )
-    x.add_argument("--port", type=int, default=0, help="Gmail: the loopback port to tunnel")
+    x.add_argument("--port", type=int, default=0, help="Gmail: the localhost port in the link")
     x = sub.add_parser("subscribe", help="add a registration, after the owner approved it")
     x.add_argument("--address", required=True)
     x.add_argument("--name", required=True)

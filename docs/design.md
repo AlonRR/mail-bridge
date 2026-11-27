@@ -187,7 +187,7 @@ mailboxes = ["personal-gmail"]          # optional; default all
 A mail matches when any keyword appears in the subject or the body's text (D2 (b)), and, when
 `senders` is set, the sender's address equals an entry or ends with an `@domain` entry. Sessions add
 and change registrations with `mail-bridge subscribe` / `unsubscribe` / `list`, which the bridge's
-own maintainers run on the container over SSH (the read key cannot), never by editing the file by
+own maintainers run on the container through its node (`pct exec`; the read key cannot), never by editing the file by
 hand, and only after the owner approved the registration (D4 (a)).
 
 A new registration starts from the moment it is added: no backfill, so adding one never floods a
@@ -248,13 +248,14 @@ lists each mailbox and when it last read.
 ## Credentials
 
 - **The owner signs in personally**, in their own terminal: `mail-bridge login <mailbox>` on the
-  container, over SSH. No token, code or client secret ever passes through an agent's tool call.
+  container, through its node. No token, code or client secret ever passes through an agent's tool call.
 - On the container (D23 (a)), the Microsoft token cache, the Google refresh grants and the Home
   Assistant token are owner-only files of the service user, under `~/.local/state/mail-bridge`, on a
   volume left out of backups. On Windows the same code uses DPAPI and Credential Manager instead
   (`store.py`, `auth.py`). The Google "desktop app" client file sits beside them, never in git.
-- Gmail's sign-in needs a browser that reaches a loopback port on the container: the owner tunnels
-  that port over SSH and opens the link at home (`login --no-browser --port`).
+- Gmail's sign-in normally ends at a loopback port on the signing-in machine. The container is
+  reached only through its node, so the owner opens the link at home and pastes back the address
+  the browser ends on, at a hidden prompt (`login --no-browser --port`).
 - The Home Assistant token (D7) is a long-lived access token the owner creates in Home Assistant and
   types into `mail-bridge login ha`, at a hidden prompt. The notify service's name lives in local config.
 - The bus token is never read by the bridge: it sends through the bus's own client, whose config
@@ -291,7 +292,7 @@ defences, in order:
 
 - 27 Nov 2026: the bridge moves to the home server (D10 changed, D22 to D24). The desktop task was
   removed (A25). Linux support is built test-first (`abf88d6`, `b5e888c`): data folder, secret
-  store, Gmail sign-in over a tunnel, and `serve-read`. `deploy/` holds the systemd units and the
+  store, Gmail sign-in by pasted address (after a tunnel proved unreachable through the node), and `serve-read`. `deploy/` holds the systemd units and the
   install script; the container is requested from the home server's maintainers.
 
 ## Build plan (after approval)

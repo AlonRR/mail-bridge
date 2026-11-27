@@ -5,10 +5,14 @@ secret is typed by the owner in their own terminal or browser, in your own termi
 through an agent's `!` prompt, so sign-in codes stay out of any transcript.
 
 The bridge runs on a small Linux container on the home server, on its SSD (D22 (a), 27 Nov 2026).
-Below, `<ct>` is that container's SSH address as root, and `<machine>` its bus machine name; both
-come from the home server's maintainers when they build it. On the container:
+Below, `<node>` is the home server's SSH alias, `<ctid>` the container's number, `<ct-ip>` its
+address and `<machine>` its bus machine name; all come from the home server's maintainers. The
+container takes no root SSH: root reaches it through the node, as
+`ssh -t <node> pct exec <ctid> -- <command>`, written `CT <command>` below. Those steps reach the
+home server, so do them between 09:00 and 22:00. On the container:
 
-- the code is in `/opt/mail-bridge`, installed by `deploy/push.sh <ct>` from a clone at home;
+- the code is in `/opt/mail-bridge`, installed by `deploy/push.sh <node> <ctid>` from a clone at
+  home;
 - the service user `mail-bridge` has its home at `/var/lib/mail-bridge`, a volume left out of
   backups (D23 (a)); the bridge's files are in `~/.local/state/mail-bridge` there;
 - as root, `mail-bridge <command>` runs the bridge as the service user;
@@ -57,7 +61,7 @@ that is a decision for the owner, not something to work around.
 From a clone of this repo at home, once the container exists:
 
 ```bash
-deploy/push.sh <ct>        # ships the committed tree and runs deploy/install.sh as root
+deploy/push.sh <node> <ctid>   # ships the committed tree and runs deploy/install.sh as root
 ```
 
 It is safe to run again: it updates the code and leaves the data folder alone.
@@ -67,8 +71,8 @@ It is safe to run again: it updates the code and leaves the data folder alone.
 Copy the Google client file in, owner-only, without it passing through a terminal:
 
 ```bash
-ssh <ct> 'install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
-  /var/lib/mail-bridge/.local/state/mail-bridge/google-client.json' < path/to/the/download.json
+ssh <node> pct exec <ctid> -- install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
+  /var/lib/mail-bridge/.local/state/mail-bridge/google-client.json < path/to/the/download.json
 ```
 
 The settings file, `/var/lib/mail-bridge/.local/state/mail-bridge/config.toml`, holds no secret;
@@ -96,7 +100,7 @@ read_limit = 8000
 
 1. In Home Assistant, open your **profile** (bottom left) → **Security** → **Long-lived access
    tokens → Create token**, name `mail-bridge`, and copy it.
-2. `ssh -t <ct> mail-bridge login ha`, and paste it at the hidden prompt. It is stored in an
+2. `CT mail-bridge login ha`, and paste it at the hidden prompt. It is stored in an
    owner-only file on the container.
 
 ## 6. Each mailbox
@@ -108,24 +112,26 @@ user in a work or school tenant cannot approve a new multitenant app from an unv
 unless the school's own consent policy allows it. A screen saying the app **needs admin approval**
 is that, and the next step is the owner's decision.
 
-Microsoft mailboxes sign in with a code, so they work straight over SSH:
+Microsoft mailboxes sign in with a code you enter in your browser at home:
 
 ```bash
-ssh -t <ct> mail-bridge add-mailbox school graph
-ssh -t <ct> mail-bridge login school     # prints a link and a code: open it at home, enter the code
-ssh -t <ct> mail-bridge add-mailbox outlook graph
-ssh -t <ct> mail-bridge login outlook
+CT mail-bridge add-mailbox school graph
+CT mail-bridge login school       # prints a link and a code: open the link at home, enter the code
+CT mail-bridge add-mailbox outlook graph
+CT mail-bridge login outlook
 ```
 
-Gmail signs in through a browser that must reach a port on the container, so tunnel it:
+Gmail signs in by pasting back the address your browser ends on:
 
 ```bash
-ssh -t -L 8765:localhost:8765 <ct>       # keep this open; in it:
-mail-bridge add-mailbox gmail-1 gmail
-mail-bridge login gmail-1 --no-browser --port 8765
-# open the printed link in your browser at home, pick the account; on "Google hasn't verified
-# this app", Advanced -> Go to mail-bridge. Repeat for gmail-2, gmail-3, ...
+CT mail-bridge add-mailbox gmail-1 gmail
+CT mail-bridge login gmail-1 --no-browser --port 8765
 ```
+
+Open the printed link at home and pick the account; on "Google hasn't verified this app", choose
+Advanced, then Go to mail-bridge. The browser then ends on a `http://localhost:8765/...` page that
+does not load. Copy that page's whole address and paste it at the hidden prompt; it holds a one-time
+code, so keep it out of chat. Repeat for gmail-2, gmail-3, ...
 
 A mailbox's first run reads nothing old: it starts from that moment.
 
@@ -148,15 +154,15 @@ Then put its public half on the container, behind the fixed command:
 ```bash
 printf 'restrict,command="/opt/mail-bridge/venv/bin/python -m mail_bridge serve-read" %s\n' \
   "$(cat ~/.ssh/mail-bridge-read.pub)" |
-  ssh <ct> 'install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
-    /var/lib/mail-bridge/.ssh/authorized_keys'
+  ssh <node> pct exec <ctid> -- install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
+    /var/lib/mail-bridge/.ssh/authorized_keys
 ```
 
 And an entry in the desktop's `~/.ssh/config`:
 
 ```
 Host mail-bridge-read
-    HostName <the container's address>
+    HostName <ct-ip>
     User mail-bridge
     IdentityFile ~/.ssh/mail-bridge-read
     IdentitiesOnly yes
@@ -167,8 +173,8 @@ A session then runs `ssh mail-bridge-read read 7f3a9c`. Anything else is refused
 ## 8. Check
 
 ```bash
-ssh <ct> systemctl start mail-bridge-poll.service    # one run now
-ssh <ct> mail-bridge status                          # each mailbox should say ok
+CT systemctl start mail-bridge-poll.service    # one run now
+CT mail-bridge status                          # each mailbox should say ok
 ssh mail-bridge-read status                          # must be refused
 ```
 
