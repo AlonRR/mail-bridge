@@ -268,7 +268,10 @@ defences, in order:
 - Steps 1 to 4 are built test-first: 105 tests, 105 passed, including the real bus client against a
   local stub of `POST /send`. Commits on `main` from `7e8e8a8` to `1ded0e5`.
 - Step 5, the owner's steps, are in `docs/setup.md`, handed over as T items.
-- Step 6, the scheduled task, was asked of the desktop's admin session on 27 Nov 2026.
+- Step 6: the scheduled task `mail-bridge poll` was registered by the desktop's admin session on
+  27 Nov 2026, running every 5 minutes as `pythonw -m mail_bridge poll`. Its first run, at 16:45,
+  logged a clean run with no mailboxes yet. Disable it with `Disable-ScheduledTask -TaskName
+  'mail-bridge poll'`.
 - The design page's read-aloud was recorded after approval (D15 (a)); the recording stays with the
   published page, not in git, since it reads the machine names aloud.
 
