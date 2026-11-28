@@ -96,13 +96,37 @@ def _msal_app(client_id: str):
     )
 
 
-def graph_login(mailbox: str, client_id: str) -> None:
+def _graph_paste_sign_in(app, port: int) -> dict:
+    """A browser sign-in with no listener, for a school that refuses the device code (D31 (a)).
+
+    The registration needs the redirect URI http://localhost (Mobile and desktop applications);
+    Microsoft accepts any port on it for a public client.
+    """
+    from urllib.parse import parse_qsl, urlsplit
+
+    flow = app.initiate_auth_code_flow(
+        GRAPH_SCOPES, redirect_uri=f"http://localhost:{port}", prompt="select_account"
+    )
+    print("Open this link in your browser and sign in:", flush=True)
+    print(flow["auth_uri"], flush=True)
+    print("The browser then ends on a page that does not load. Copy that page's whole address",
+          flush=True)  # fmt: skip
+    pasted = _ask_hidden("and paste it here (hidden): ")
+    if not pasted.startswith(f"http://localhost:{port}"):
+        raise SystemExit(f"that is not the http://localhost:{port} address; sign in again")
+    return app.acquire_token_by_auth_code_flow(flow, dict(parse_qsl(urlsplit(pasted).query)))
+
+
+def graph_login(mailbox: str, client_id: str, port: int = 0) -> None:
     app = _msal_app(client_id)
-    flow = app.initiate_device_flow(scopes=GRAPH_SCOPES)
-    if "user_code" not in flow:
-        raise SystemExit(f"Microsoft refused to start the sign-in: {flow.get('error')}")
-    print(flow["message"], flush=True)  # the URL and the one-time code, for the owner
-    result = app.acquire_token_by_device_flow(flow)
+    if port:
+        result = _graph_paste_sign_in(app, port)
+    else:
+        flow = app.initiate_device_flow(scopes=GRAPH_SCOPES)
+        if "user_code" not in flow:
+            raise SystemExit(f"Microsoft refused to start the sign-in: {flow.get('error')}")
+        print(flow["message"], flush=True)  # the URL and the one-time code, for the owner
+        result = app.acquire_token_by_device_flow(flow)
     if "access_token" not in result:
         raise SystemExit(
             f"sign-in failed: {result.get('error')}: {result.get('error_description')}"
@@ -119,7 +143,12 @@ def graph_auth(mailbox: str, client_id: str) -> Callable[[], str]:
     def get() -> str:
         if "t" in cached:
             return cached["t"]
-        accts = app.get_accounts(username=account_of(mailbox) or None)
+        username = account_of(mailbox)
+        if not username:
+            # Never signed in. Asking MSAL with no name returns every cached account, and the
+            # first would be another mailbox's (28 Nov 2026).
+            raise AuthExpired(mailbox)
+        accts = app.get_accounts(username=username)
         result = (
             app.acquire_token_silent_with_error(GRAPH_SCOPES, account=accts[0]) if accts else None
         )

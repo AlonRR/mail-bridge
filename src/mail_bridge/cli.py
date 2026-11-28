@@ -251,14 +251,14 @@ def cmd_login(a, now):
     if mb is None:
         print(f"no mailbox named {a.mailbox!r}; add it with add-mailbox", file=sys.stderr)
         return 2
+    if a.no_browser and not a.port:
+        print("--no-browser needs --port, the localhost port to put in the link", file=sys.stderr)
+        return 2
     if mb.provider == "graph":
-        auth.graph_login(mb.name, cfg.graph_client_id)
+        # Without --no-browser: the device code. With it: a browser sign-in and a pasted
+        # address, for a school that refuses the device code (D31 (a), 28 Nov 2026).
+        auth.graph_login(mb.name, cfg.graph_client_id, port=a.port if a.no_browser else 0)
     else:
-        if a.no_browser and not a.port:
-            print(
-                "--no-browser needs --port, the localhost port to put in the link", file=sys.stderr
-            )
-            return 2
         auth.gmail_login(mb.name, open_browser=not a.no_browser, port=a.port)
     State(paths.state_db()).mark_ok(mb.name, now)
     return 0
@@ -290,9 +290,11 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument(
         "--no-browser",
         action="store_true",
-        help="Gmail on a machine without a browser: print the link, paste the result back",
+        help="print a link to open at home, then paste back the address the browser ends on",
     )
-    x.add_argument("--port", type=int, default=0, help="Gmail: the localhost port in the link")
+    x.add_argument(
+        "--port", type=int, default=0, help="with --no-browser: the localhost port in the link"
+    )
     x = sub.add_parser("subscribe", help="add a registration, after the owner approved it")
     x.add_argument("--address", required=True)
     x.add_argument("--name", required=True)
