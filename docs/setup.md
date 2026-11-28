@@ -25,8 +25,11 @@ on screen is reported back rather than guessed.
 
 ## 1. Microsoft: one app registration for both Microsoft mailboxes
 
-1. Open <https://entra.microsoft.com> and sign in with the personal Outlook account. Since 2024
-   every registration lives in a directory; if the portal offers to create one, accept (it is free).
+1. The registration needs a directory (an Entra tenant) to live in. A personal Outlook account
+   has none: signed in at <https://entra.microsoft.com> it lands in Microsoft's own "Microsoft
+   Services" tenant and is refused with `AADSTS50020` (found 28 Nov 2026; the portal offered no
+   way to create one). Where the registration lives is the owner's decision (D30, 28 Nov 2026);
+   sign in to that directory, then go on.
 2. **App registrations → New registration.**
    - Name: `mail-bridge`.
    - Supported account types: **Accounts in any organizational directory and personal Microsoft
