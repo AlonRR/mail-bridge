@@ -163,6 +163,24 @@ def cmd_poll(a, now):
         paths.lock_file().unlink(missing_ok=True)
 
 
+def cmd_review(a, now):
+    """Q8's one-off review: recent senders and subjects, to propose registrations."""
+    from . import review
+
+    cfg = _cfg()
+    since = now - timedelta(days=a.days)
+    mails = []
+    for mb in cfg.mailboxes:
+        try:
+            got = make_reader(cfg, mb).fetch(since)
+        except Exception as e:
+            print(f"{mb.name}: not read ({type(e).__name__})", file=sys.stderr)
+            continue
+        mails += sorted(got, key=lambda m: m.received, reverse=True)[: a.limit]
+    print(review.render(review.summarize(mails, a.limit * max(1, len(cfg.mailboxes)))))
+    return 0
+
+
 def cmd_read(a, now):
     cfg = _cfg()
     state = State(paths.state_db())
@@ -301,6 +319,9 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--keyword", action="append", required=True)
     x.add_argument("--sender", action="append", default=[])
     x.add_argument("--mailbox", action="append", default=[])
+    x = sub.add_parser("review", help="recent senders and subjects, to propose registrations")
+    x.add_argument("--days", type=int, default=14, help="how far back to look")
+    x.add_argument("--limit", type=int, default=50, help="newest mails per mailbox")
     x = sub.add_parser("unsubscribe")
     x.add_argument("--address", required=True)
     x.add_argument("--name", required=True)
@@ -322,7 +343,8 @@ def build_parser() -> argparse.ArgumentParser:
 COMMANDS = {
     "add-mailbox": cmd_add_mailbox, "login": cmd_login, "subscribe": cmd_subscribe,
     "unsubscribe": cmd_unsubscribe, "list": cmd_list, "allow": cmd_allow, "block": cmd_block,
-    "poll": cmd_poll, "read": cmd_read, "status": cmd_status, "serve-read": cmd_serve_read,
+    "poll": cmd_poll, "read": cmd_read, "review": cmd_review, "status": cmd_status,
+    "serve-read": cmd_serve_read,
 }  # fmt: skip
 
 
