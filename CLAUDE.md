@@ -21,3 +21,7 @@
   in the service user's `~/.local/state/mail-bridge`. Never read `google-client.json` or anything
   under `grants/` there through a tool. The old `%LOCALAPPDATA%\mail-bridge` copy on the desktop
   is unused.
+- **Public on GitHub** (`AlonRR/mail-bridge`, remote `github`, since 28 Nov 2026; its Pages site is the
+  Google consent screen's home page and privacy link). Its own sessions may push `main` there,
+  fast-forward only, after the Gitea push, never forced, the secret gate on (A36, 28 Nov 2026:
+  "36 y"). Anything else to GitHub (tags, releases, other branches) is still the owner's.
