@@ -60,9 +60,14 @@ that is a decision for the owner, not something to work around.
    your support email, audience **External**, your contact email → **Create.**
 4. **Data access → Add or remove scopes:** add `https://www.googleapis.com/auth/gmail.readonly`
    (read-only) → **Update → Save.**
-5. **Audience → Publish app → In production.** In *Testing* the sign-in expires every 7 days.
+5. **Branding:** Gmail's read-only scope is a restricted one, so Google wants a home page and a
+   privacy policy link before the app can leave Testing (found 28 Nov 2026). Use this repo's GitHub
+   Pages site: home page `https://<github-user>.github.io/mail-bridge/`, privacy policy
+   `https://<github-user>.github.io/mail-bridge/PRIVACY.html`, authorized domain
+   `<github-user>.github.io` → **Save.**
+6. **Audience → Publish app → In production.** In *Testing* the sign-in expires every 7 days.
    The app stays unverified; that only means a warning screen at sign-in.
-6. **Clients → Create client → Application type: Desktop app**, name `mail-bridge` → **Create →
+7. **Clients → Create client → Application type: Desktop app**, name `mail-bridge` → **Create →
    Download JSON.** Keep it out of git and out of chat. Step 4 copies it to the container.
 
 ## 3. Install on the container
