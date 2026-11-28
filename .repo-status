@@ -1,8 +1,6 @@
 # The publish decision, where tooling can read it.
 # Convention: alon/repo-secret-scan templates/publish-status.example
 
-publish: not-yet
-reason:  a mail-to-bus notifier; code and made-up examples only, real registrations and tokens stay outside git. Going public so Google's consent screen can link a home page and PRIVACY.md (D33 (a), 28 Nov 2026)
+publish: ready
+reason:  a mail-to-bus notifier; code and made-up examples only, real registrations and tokens stay outside git. Going public so Google's consent screen can link a home page and PRIVACY.md (D33 (a), 28 Nov 2026); licence MPL-2.0 (D34 (a))
 review:  2026-11-28
-blockers:
-  - no LICENSE file yet, so it is all-rights-reserved (the owner's D34)

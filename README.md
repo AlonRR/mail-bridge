@@ -16,4 +16,6 @@ What never enters this repository: real registrations, mail, addresses, tokens o
 in owner-only files on the machine it runs on. The repo holds code and a made-up example
 ([examples/subscriptions.example.toml](examples/subscriptions.example.toml)).
 
+Licence: [MPL-2.0](LICENSE).
+
 _Parts of this repository were drafted with the help of an LLM agent; reviewed and verified locally._

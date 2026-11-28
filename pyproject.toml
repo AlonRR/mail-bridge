@@ -3,6 +3,8 @@ name = "mail-bridge"
 version = "0.1.0"
 description = "Watches mailboxes read-only for registered keywords and senders and sends one fyi per match on an agent message bus."
 readme = "README.md"
+license = "MPL-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 dependencies = [
     "requests>=2.32",
