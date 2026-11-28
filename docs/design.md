@@ -320,6 +320,10 @@ defences, in order:
   The repo went public on GitHub with a Pages site for Google's consent screen (D33 (a), MPL-2.0 by
   D34 (a), sessions push `main` by A36). The acceptance-test registration is in (A20); the test
   mail was matched and queued once, and waits for the container's bus token to be sent.
+- 28 Nov 2026: the container got its bus token; the queued test `fyi` arrived once and a later
+  poll sent nothing. **Acceptance passed**: `docs/acceptance-2026-11-28.md`. The test registration was
+  removed. Still to come: the read key over SSH (T26), the school mailbox (D32), and the first real
+  registrations.
 
 ## Build plan (after approval)
 
