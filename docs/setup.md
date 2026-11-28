@@ -30,8 +30,10 @@ on screen is reported back rather than guessed.
    Services" tenant and is refused with `AADSTS50020` (found 28 Nov 2026; the portal offered no
    way to create one). The school's directory is no way round it: a student signing in to the
    Azure portal there was refused by the school's Conditional Access (error 53003, same day).
-   Where the registration lives is the owner's decision (D30, 28 Nov 2026);
-   sign in to that directory, then go on.
+   So the registration lives in a directory of your own (D30 (a), 28 Nov 2026): at
+   <https://portal.azure.com>, signed in with the personal account, sign up for the free Azure
+   account, which makes a "Default Directory". Then open <https://entra.microsoft.com>, check the
+   top right shows that directory, and go on.
 2. **App registrations → New registration.**
    - Name: `mail-bridge`.
    - Supported account types: **Accounts in any organizational directory and personal Microsoft

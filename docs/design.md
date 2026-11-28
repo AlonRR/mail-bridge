@@ -44,6 +44,9 @@ Where these differ from the sections below, these win.
   signing in again; no copy of a mail grant sits in a backup.
 - **D24 (a) (27 Nov 2026):** sessions at home reach `mail-bridge read` over SSH, with a key fixed to
   that one command (`restrict,command=... serve-read`). The owner makes the key.
+- **D30 (a) (28 Nov 2026):** the Microsoft app registration lives in a directory of the owner's own,
+  made by an Azure free account on the personal account. A personal account alone has no directory
+  (`AADSTS50020`), and the school's blocks students from the Azure portal (53003).
 - **D10 (a), replaced:** a scheduled task on the desktop; tokens stay encrypted by Windows, nothing runs on the
   home server. (The server's boot SSD was considered: a container fits there, but the disk is
   unencrypted, single and showing small error counts; measured by its maintainers, 26 Nov.)
@@ -302,6 +305,9 @@ defences, in order:
   container `/dev/stdin` cannot be opened, so files go in through `cat` and `install`
   (`docs/setup.md`). Still to come: the bus token (the home server maintainers' T123 to the
   owner), the sign-ins and the read key.
+- 28 Nov 2026: `436468e` (deployed, A29) makes `login` refuse when no terminal is attached, after a
+  run through an agent's `!` prompt fell back to an echoing read. The Home Assistant token is in
+  (T18). The Microsoft registration moved to a directory of the owner's own (D30 (a)).
 
 ## Build plan (after approval)
 
