@@ -28,7 +28,9 @@ on screen is reported back rather than guessed.
 1. The registration needs a directory (an Entra tenant) to live in. A personal Outlook account
    has none: signed in at <https://entra.microsoft.com> it lands in Microsoft's own "Microsoft
    Services" tenant and is refused with `AADSTS50020` (found 28 Nov 2026; the portal offered no
-   way to create one). Where the registration lives is the owner's decision (D30, 28 Nov 2026);
+   way to create one). The school's directory is no way round it: a student signing in to the
+   Azure portal there was refused by the school's Conditional Access (error 53003, same day).
+   Where the registration lives is the owner's decision (D30, 28 Nov 2026);
    sign in to that directory, then go on.
 2. **App registrations → New registration.**
    - Name: `mail-bridge`.
