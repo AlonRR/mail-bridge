@@ -50,6 +50,8 @@ Where these differ from the sections below, these win.
 - **D31 (a) (28 Nov 2026):** Microsoft mailboxes can also sign in through the browser with a pasted
   address (`login <mailbox> --no-browser --port N`), because the school's Conditional Access refused
   the device code (53003). The browser sign-in passed it.
+- **D41 (b) (28 Nov 2026):** keep the school mailbox: most school mail reaches the personal
+  mailbox already, but some specific mail goes only to the school one.
 - **D32 (a) (28 Nov 2026):** the school then asked for its admins' approval of the unverified app;
   the owner sent the request. An answer arrives by mail to the school address; on a yes, run the
   school login again.
@@ -324,6 +326,10 @@ defences, in order:
   poll sent nothing. **Acceptance passed**: `docs/acceptance-2026-11-28.md`. The test registration was
   removed. Still to come: the read key over SSH (T26), the school mailbox (D32), and the first real
   registrations.
+- 28 Nov 2026: `mail-bridge review` (`e5928c3`, A38) ran over 14 and 90 days. School mail already
+  reaches the personal Outlook mailbox; the school mailbox is kept for the mail that does not
+  (D41 (b)). The first registrations, approved by the owner: school senders with coursework keywords
+  for the course-material session (A39), and account security alerts for the admin session (A40).
 
 ## Build plan (after approval)
 
