@@ -188,7 +188,18 @@ Host mail-bridge-read
     IdentitiesOnly yes
 ```
 
-A session then runs `ssh mail-bridge-read read 7f3a9c`. Anything else is refused.
+Take the container's host key over the trusted route, not on first use: read it through the node
+and compare it with what the container offers before adding it (found 28 Nov 2026):
+
+```bash
+k=$(ssh <node> 'pct exec <ctid> -- cat /etc/ssh/ssh_host_ed25519_key.pub' | awk '{print $1, $2}' | tr -d '\r')
+s=$(ssh-keyscan -t ed25519 <ct-ip> 2>/dev/null | grep -v '^#' | awk '{print $2, $3}' | tr -d '\r')
+[ -n "$k" ] && [ "$k" = "$s" ] && echo "<ct-ip> $k" >> ~/.ssh/known_hosts
+```
+
+A session then runs `ssh mail-bridge-read read 7f3a9c`. Anything else is refused: checked on 28 Nov
+2026 with `status`, a bad ref and no command (each refused, exit 2), and a port forward (refused as
+"administratively prohibited").
 
 ## 8. Check
 

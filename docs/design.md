@@ -335,6 +335,9 @@ defences, in order:
   reaches the personal Outlook mailbox; the school mailbox is kept for the mail that does not
   (D41 (b)). The first registrations, approved by the owner: school senders with coursework keywords
   for the course-material session (A39), and account security alerts for the admin session (A40).
+- 28 Nov 2026: registrations can ask for `request` or `blocking` (`6d78954`, A44); shipping notices
+  for the inventory session (A43). The read key works (T26, D24 (a)): a real `read` returned the
+  test mail's text in its untrusted frame; every other command and a port forward were refused.
 
 ## Build plan (after approval)
 
