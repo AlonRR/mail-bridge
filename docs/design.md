@@ -314,6 +314,12 @@ defences, in order:
 - 28 Nov 2026: `436468e` (deployed, A29) makes `login` refuse when no terminal is attached, after a
   run through an agent's `!` prompt fell back to an echoing read. The Home Assistant token is in
   (T18). The Microsoft registration moved to a directory of the owner's own (D30 (a)).
+- 28 Nov 2026, later: `35820d3` keeps each Microsoft mailbox to its own account (an unsigned one had
+  read the other's) and adds the browser sign-in (D31 (a)). The personal Outlook mailbox and three
+  Gmail mailboxes are signed in and reading; the school's admins were asked for approval (D32 (a)).
+  The repo went public on GitHub with a Pages site for Google's consent screen (D33 (a), MPL-2.0 by
+  D34 (a), sessions push `main` by A36). The acceptance-test registration is in (A20); the test
+  mail was matched and queued once, and waits for the container's bus token to be sent.
 
 ## Build plan (after approval)
 
