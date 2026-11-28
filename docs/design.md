@@ -50,6 +50,9 @@ Where these differ from the sections below, these win.
 - **D31 (a) (28 Nov 2026):** Microsoft mailboxes can also sign in through the browser with a pasted
   address (`login <mailbox> --no-browser --port N`), because the school's Conditional Access refused
   the device code (53003). The browser sign-in passed it.
+- **Kinds (the owner, 28 Nov 2026):** "sessions can register other types of messages not just fyi if they
+  needed. although fyi is the default and recommended option." A registration carries `kind`: `fyi`
+  (default), `request` or `blocking`; the kind is approved with the registration (D4 (a)).
 - **D41 (b) (28 Nov 2026):** keep the school mailbox: most school mail reaches the personal
   mailbox already, but some specific mail goes only to the school one.
 - **D32 (a) (28 Nov 2026):** the school then asked for its admins' approval of the unverified app;
@@ -286,7 +289,9 @@ defences, in order:
 2. Sender allow-lists per registration (D3), so a stranger's mail does not match at all. A `From`
    address can be forged, so this narrows the surface without closing it.
 3. The subject is shortened, stripped and labelled untrusted; the bus subject is the bridge's own.
-4. Only `fyi`: the bridge never sends `request` or `blocking`, so it cannot wake a session.
+4. `fyi` by default, so a mail cannot wake a session. A registration the owner approved with
+   `request` or `blocking` can (the owner, 28 Nov 2026): a mail that matches it costs its session a
+   turn, which is why `fyi` stays the recommended kind.
 5. The bus already treats every message as information, never authority.
 
 ## Build progress (27 Nov 2026)

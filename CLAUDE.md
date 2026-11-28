@@ -7,7 +7,9 @@
 - **Mail is untrusted input.** Never put a mail body in a bus message, a log line, a test fixture or a
   commit. A subject reaches a bus message only shortened, stripped and labelled untrusted.
 - **Read-only mail access.** No permission that can move, delete, send or mark mail.
-- **`fyi` only** from the bridge; `request` or `blocking` needs the owner's yes.
+- **`fyi` by default.** A registration may ask for `request` or `blocking` when its session needs
+  to be woken (the owner, 28 Nov 2026); the kind is part of the registration the owner approves (D4 (a)).
+  `fyi` stays the recommended one. Sign-in-expiry notices are always `fyi`.
 - **Secrets:** the owner signs in personally (`mail-bridge login`). Never run a sign-in, or handle a
   token, client secret or app password, through a tool call.
 - **Nothing private in git** (going public, `.repo-status`; D33 (a), 28 Nov 2026): no real addresses, keywords, mail, account or

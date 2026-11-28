@@ -1,6 +1,7 @@
 """Sending through the bus's own client, so the bridge never reads the bus token.
 
-Kind is always `fyi`: the bridge never sends `request` or `blocking` (brief, *Constraints*).
+Kind is `fyi` unless a registration asks for `request` or `blocking` (the owner, 28 Nov 2026;
+`fyi` stays the default and the recommended one). No other kind is ever sent.
 The body goes in a temporary file (--body-file), never as an argument, and the command is an
 argument list, never a shell line, so nothing in a mail subject can be expanded.
 """
@@ -11,6 +12,7 @@ import subprocess
 import tempfile
 
 KIND = "fyi"
+KINDS = ("fyi", "request", "blocking")
 _ADDRESS = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 _SENT = re.compile(r"^sent (\S+)\s", re.MULTILINE)
 
@@ -28,7 +30,9 @@ class BusSender:
         self.url = url
         self.runner = runner
 
-    def send(self, to: str, subject: str, body: str) -> str:
+    def send(self, to: str, subject: str, body: str, kind: str = KIND) -> str:
+        if kind not in KINDS:
+            raise ValueError(f"not a kind the bridge sends: {kind!r}")
         _addr(to)
         if not subject or any(c in subject for c in "\r\n") or len(subject) > 200:
             raise ValueError("bad bus subject")
@@ -37,7 +41,7 @@ class BusSender:
             with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(body)
             args = [self.exe, "send", "--from", self.from_address, "--to", to,
-                    "--kind", KIND, "--subject", subject, "--body-file", path]  # fmt: skip
+                    "--kind", kind, "--subject", subject, "--body-file", path]  # fmt: skip
             if self.url:
                 args += ["--url", self.url]
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0  # no console flash

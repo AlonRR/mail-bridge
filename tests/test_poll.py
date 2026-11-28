@@ -30,12 +30,14 @@ class FakeReader:
 class FakeBus:
     def __init__(self, fail=False):
         self.sent = []
+        self.kinds = []
         self.fail = fail
 
-    def send(self, to, subject, body):
+    def send(self, to, subject, body, kind="fyi"):
         if self.fail:
             raise RuntimeError("broker down")
         self.sent.append((to, subject, body))
+        self.kinds.append(kind)
         return f"bus-{len(self.sent)}"
 
 

@@ -77,8 +77,8 @@ def cmd_add_mailbox(a, now):
 def cmd_subscribe(a, now):
     C.add_subscription(paths.subscriptions(), address=a.address, name=a.name,
                        keywords=a.keyword, senders=a.sender, mailboxes=a.mailbox,
-                       now=now)  # fmt: skip
-    print(f"Registered {a.name!r} for {a.address}, from now on.")
+                       kind=a.kind, now=now)  # fmt: skip
+    print(f"Registered {a.name!r} for {a.address} ({a.kind}), from now on.")
     return 0
 
 
@@ -319,6 +319,12 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("--keyword", action="append", required=True)
     x.add_argument("--sender", action="append", default=[])
     x.add_argument("--mailbox", action="append", default=[])
+    x.add_argument(
+        "--kind",
+        choices=["fyi", "request", "blocking"],
+        default="fyi",
+        help="bus kind; fyi (default, recommended) waits for the next turn, the others wake it",
+    )
     x = sub.add_parser("review", help="recent senders and subjects, to propose registrations")
     x.add_argument("--days", type=int, default=14, help="how far back to look")
     x.add_argument("--limit", type=int, default=50, help="newest mails per mailbox")

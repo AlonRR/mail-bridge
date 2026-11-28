@@ -29,7 +29,7 @@ class Reader(Protocol):
 
 
 class Bus(Protocol):
-    def send(self, to: str, subject: str, body: str) -> str: ...
+    def send(self, to: str, subject: str, body: str, kind: str = "fyi") -> str: ...
 
 
 class Notifier(Protocol):
@@ -108,6 +108,11 @@ def read_and_queue(cfg: Config, state: State, readers: dict, log: EventLog, now:
     return queued
 
 
+def _send_kind(kinds: dict[str, str], sub_name: str) -> str:
+    """The registration's kind; fyi for anything else (sign-in expiry, a removed registration)."""
+    return kinds.get(sub_name, "fyi") if sub_name else "fyi"
+
+
 def flush(cfg: Config, state: State, bus: Bus, ha: Notifier | None, log: EventLog,
           now: datetime) -> dict:  # fmt: skip
     rows = state.queued()
@@ -116,11 +121,14 @@ def flush(cfg: Config, state: State, bus: Bus, ha: Notifier | None, log: EventLo
             log.write("held", held=len(rows), reason="quiet hours")
         return {"sent": 0, "failed": 0, "held": len(rows)}
     sent = failed = 0
+    kinds = {s.name: s.kind for s in cfg.subscriptions}
     for row in rows:
         state.note_attempt(row.id)
         try:
             if row.channel == "bus":
-                bus_id = bus.send(row.target, row.subject, row.body)
+                bus_id = bus.send(
+                    row.target, row.subject, row.body, kind=_send_kind(kinds, row.sub_name)
+                )
             elif row.channel == "ha":
                 if ha is None:
                     raise RuntimeError("no Home Assistant notifier configured")

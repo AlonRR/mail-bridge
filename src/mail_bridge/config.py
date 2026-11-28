@@ -42,6 +42,7 @@ class Subscription:
     blocked: list[str] = field(default_factory=list)
     mailboxes: list[str] = field(default_factory=list)
     added: datetime = field(default_factory=lambda: datetime(1970, 1, 1, tzinfo=UTC))
+    kind: str = "fyi"  # the bus kind; request and blocking wake the recipient
 
 
 @dataclass
@@ -91,6 +92,8 @@ def _validate(sub: Subscription, mailbox_names: set[str]) -> Subscription:
     if not kws or any(len(k) < 2 for k in kws):
         raise ConfigError("a registration needs at least one keyword of 2 or more characters")
     sub.keywords = kws
+    if sub.kind not in ("fyi", "request", "blocking"):
+        raise ConfigError(f"a registration's kind is fyi, request or blocking, not {sub.kind!r}")
     sub.senders = [_sender(s) for s in sub.senders]
     sub.known = [_sender(s) for s in sub.known]
     sub.blocked = [_sender(s) for s in sub.blocked]
@@ -122,6 +125,7 @@ def _parse(data: dict) -> tuple[list[MailboxConf], list[Subscription], list[str]
                     blocked=list(s.get("blocked", [])),
                     mailboxes=list(s.get("mailboxes", [])),
                     added=s.get("added", datetime(1970, 1, 1, tzinfo=UTC)),
+                    kind=s.get("kind", "fyi"),
                 ),
                 names,
             )
@@ -173,6 +177,7 @@ def add_subscription(
     keywords: list[str],
     senders: list[str] | None = None,
     mailboxes: list[str] | None = None,
+    kind: str = "fyi",
     now: datetime,
 ) -> None:
     def fn(data):
@@ -183,6 +188,8 @@ def add_subscription(
         entry["senders"] = list(senders or [])
         entry["mailboxes"] = list(mailboxes or [])
         entry["added"] = now.astimezone(UTC)
+        if kind != "fyi":
+            entry["kind"] = kind
         names = {m.get("name") for m in data.get("mailbox", [])}
         sub = _validate(Subscription(known=[], blocked=[], **entry), names)
         entry.update(keywords=sub.keywords, senders=sub.senders)
