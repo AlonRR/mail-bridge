@@ -73,9 +73,11 @@ It is safe to run again: it updates the code and leaves the data folder alone.
 Copy the Google client file in, owner-only, without it passing through a terminal:
 
 ```bash
-ssh <node> pct exec <ctid> -- install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
-  /var/lib/mail-bridge/.local/state/mail-bridge/google-client.json < path/to/the/download.json
+ssh <node> 'pct exec <ctid> -- sh -c "umask 077 && cat > /root/gc.new && install -o mail-bridge -g mail-bridge -m 600 /root/gc.new /var/lib/mail-bridge/.local/state/mail-bridge/google-client.json && rm /root/gc.new"' < path/to/the/download.json
 ```
+
+(`/dev/stdin` cannot be opened inside the unprivileged container, so `cat` reads the stream and
+`install` sets the owner and mode; found on the first deploy, 28 Nov 2026.)
 
 The settings file, `/var/lib/mail-bridge/.local/state/mail-bridge/config.toml`, holds no secret;
 the bridge's maintainers can write it once the container's machine name and the client id are
@@ -156,8 +158,7 @@ Then put its public half on the container, behind the fixed command:
 ```bash
 printf 'restrict,command="/opt/mail-bridge/venv/bin/python -m mail_bridge serve-read" %s\n' \
   "$(cat ~/.ssh/mail-bridge-read.pub)" |
-  ssh <node> pct exec <ctid> -- install -o mail-bridge -g mail-bridge -m 600 /dev/stdin \
-    /var/lib/mail-bridge/.ssh/authorized_keys
+  ssh <node> 'pct exec <ctid> -- sh -c "umask 077 && cat > /root/ak.new && install -o mail-bridge -g mail-bridge -m 600 /root/ak.new /var/lib/mail-bridge/.ssh/authorized_keys && rm /root/ak.new"'
 ```
 
 And an entry in the desktop's `~/.ssh/config`:

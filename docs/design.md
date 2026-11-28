@@ -295,6 +295,14 @@ defences, in order:
   store, Gmail sign-in by pasted address (after a tunnel proved unreachable through the node), and `serve-read`. `deploy/` holds the systemd units and the
   install script; the container is requested from the home server's maintainers.
 
+- 28 Nov 2026: the home server's maintainers built the container; the first deploy (A28, "28 y")
+  shipped `97235ec` and turned on the timer. The very first timer run failed because it started
+  before the settings file existed (an empty sender address); after the file was written, a run
+  finished with sent 0 and failed 0, and the timer polls every 5 minutes. Inside the unprivileged
+  container `/dev/stdin` cannot be opened, so files go in through `cat` and `install`
+  (`docs/setup.md`). Still to come: the bus token (the home server maintainers' T123 to the
+  owner), the sign-ins and the read key.
+
 ## Build plan (after approval)
 
 1. Repo scaffolding: `pyproject.toml` (uv), test suite first, lint and format checks.
