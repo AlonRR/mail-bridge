@@ -4,6 +4,8 @@
 # Idempotent: a second run updates the code and leaves the data folder alone.
 # It never touches a sign-in grant, the bus config or a key.
 set -euo pipefail
+# pct exec's PATH has no /usr/local/bin, where the container keeps uv and the bus client.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 SRC=/opt/mail-bridge/src
 VENV=/opt/mail-bridge/venv
@@ -34,6 +36,8 @@ chmod -R go-w /opt/mail-bridge
 cat > /usr/local/bin/mail-bridge <<'EOF'
 #!/bin/sh
 # Installed by mail-bridge deploy/install.sh. Runs the bridge as its service user.
+PATH=/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
 if [ "$(id -un)" = mail-bridge ]; then
   exec /opt/mail-bridge/venv/bin/python -m mail_bridge "$@"
 fi

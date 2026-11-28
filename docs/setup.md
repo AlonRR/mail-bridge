@@ -8,7 +8,9 @@ The bridge runs on a small Linux container on the home server, on its SSD (D22 (
 Below, `<node>` is the home server's SSH alias, `<ctid>` the container's number, `<ct-ip>` its
 address and `<machine>` its bus machine name; all come from the home server's maintainers. The
 container takes no root SSH: root reaches it through the node, as
-`ssh -t <node> pct exec <ctid> -- <command>`, written `CT <command>` below. Those steps reach the
+`ssh -t <node> pct exec <ctid> -- <command>`, written `CT <command>` below. `pct exec`'s PATH
+has no `/usr/local/bin`, so `CT mail-bridge ...` means
+`ssh -t <node> pct exec <ctid> -- /usr/local/bin/mail-bridge ...`. Those steps reach the
 home server, so do them between 09:00 and 22:00. On the container:
 
 - the code is in `/opt/mail-bridge`, installed by `deploy/push.sh <node> <ctid>` from a clone at
