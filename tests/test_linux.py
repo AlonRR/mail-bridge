@@ -113,6 +113,7 @@ def test_default_bus_exe_linux_fallback():
 
 def test_gmail_login_without_browser(tmp_path, monkeypatch):
     monkeypatch.setenv("MAIL_BRIDGE_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "_has_terminal", lambda: True)
     seen = {}
     monkeypatch.setattr(auth, "gmail_login", lambda name, **kw: seen.update(name=name, **kw))
     assert cli.main(["add-mailbox", "personal-gmail", "gmail"]) == 0
@@ -122,11 +123,28 @@ def test_gmail_login_without_browser(tmp_path, monkeypatch):
 
 def test_gmail_login_default_opens_browser(tmp_path, monkeypatch):
     monkeypatch.setenv("MAIL_BRIDGE_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "_has_terminal", lambda: True)
     seen = {}
     monkeypatch.setattr(auth, "gmail_login", lambda name, **kw: seen.update(name=name, **kw))
     cli.main(["add-mailbox", "personal-gmail", "gmail"])
     assert cli.main(["login", "personal-gmail"]) == 0
     assert seen == {"name": "personal-gmail", "open_browser": True, "port": 0}
+
+
+# A sign-in needs a terminal: without one the hidden prompt echoes, or reads nothing
+
+
+def test_login_without_terminal_is_refused(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("MAIL_BRIDGE_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "_has_terminal", lambda: False)
+    called = []
+    monkeypatch.setattr(auth, "ha_login", lambda: called.append("ha"))
+    monkeypatch.setattr(auth, "gmail_login", lambda name, **kw: called.append(name))
+    cli.main(["add-mailbox", "personal-gmail", "gmail"])
+    assert cli.main(["login", "ha"]) == 2
+    assert cli.main(["login", "personal-gmail", "--no-browser", "--port", "8765"]) == 2
+    assert called == []
+    assert "own terminal window" in capsys.readouterr().err
 
 
 # SSH forced command: only `read <ref>` gets through

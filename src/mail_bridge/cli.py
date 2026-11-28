@@ -227,9 +227,22 @@ def cmd_status(a, now):
     return 0
 
 
+def _has_terminal() -> bool:
+    return sys.stdin.isatty()
+
+
 def cmd_login(a, now):
     from . import auth
 
+    if not _has_terminal():
+        # Without a terminal the hidden prompt echoes what is typed, or reads nothing, and a
+        # sign-in code would land in whatever captured the output (an agent's `!` prompt).
+        print(
+            "mail-bridge login needs a terminal: run it in your own terminal window, "
+            "with ssh -t, not through an agent's ! prompt",
+            file=sys.stderr,
+        )
+        return 2
     if a.mailbox == "ha":
         auth.ha_login()
         return 0
