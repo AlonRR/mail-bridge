@@ -47,6 +47,12 @@ Where these differ from the sections below, these win.
 - **D30 (a) (28 Nov 2026):** the Microsoft app registration lives in a directory of the owner's own,
   made by an Azure free account on the personal account. A personal account alone has no directory
   (`AADSTS50020`), and the school's blocks students from the Azure portal (53003).
+- **D31 (a) (28 Nov 2026):** Microsoft mailboxes can also sign in through the browser with a pasted
+  address (`login <mailbox> --no-browser --port N`), because the school's Conditional Access refused
+  the device code (53003). The browser sign-in passed it.
+- **D32 (a) (28 Nov 2026):** the school then asked for its admins' approval of the unverified app;
+  the owner sent the request. An answer arrives by mail to the school address; on a yes, run the
+  school login again.
 - **D10 (a), replaced:** a scheduled task on the desktop; tokens stay encrypted by Windows, nothing runs on the
   home server. (The server's boot SSD was considered: a container fits there, but the disk is
   unencrypted, single and showing small error counts; measured by its maintainers, 26 Nov.)

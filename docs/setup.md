@@ -123,7 +123,12 @@ user in a work or school tenant cannot approve a new multitenant app from an unv
 unless the school's own consent policy allows it. A screen saying the app **needs admin approval**
 is that, and the next step is the owner's decision.
 
-Microsoft mailboxes sign in with a code you enter in your browser at home:
+Microsoft mailboxes sign in with a code you enter in your browser at home. A school that refuses
+the code (error 53003) may still take a browser sign-in: add the redirect URI `http://localhost`
+(platform *Mobile and desktop applications*) to the registration, then run
+`CT mail-bridge login school --no-browser --port 8765` and paste back the `http://localhost:8765/...`
+address the browser ends on, as for Gmail below (D31 (a), 28 Nov 2026).
+
 
 ```bash
 CT mail-bridge add-mailbox school graph
