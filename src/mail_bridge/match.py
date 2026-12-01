@@ -9,10 +9,15 @@ def _domain(addr: str) -> str:
     return addr.rsplit("@", 1)[1] if "@" in addr else ""
 
 
+def _in_domain(dom: str, listed: str) -> bool:
+    """The domain itself or any subdomain of it, never a lookalike (mailshop.example)."""
+    return bool(dom) and (dom == listed or dom.endswith("." + listed))
+
+
 def sender_matches(entry: str, addr: str) -> bool:
     entry = entry.lower()
     if entry.startswith("@"):
-        return _domain(addr) == entry[1:]
+        return _in_domain(_domain(addr), entry[1:])
     return addr == entry
 
 
@@ -48,6 +53,6 @@ def sender_tag(
         return "unknown"
     listed = {e[1:].lower() for e in sub.senders if e.startswith("@")}
     listed |= {_domain(e.lower()) for e in exact}
-    if dom in listed or dom in seen_domains:
+    if any(_in_domain(dom, d) for d in listed) or dom in seen_domains:
         return "new at known domain"
     return "unknown"

@@ -30,6 +30,24 @@ def test_sender_list_filters_by_domain_entry():
     assert not matches(s, make_mail(sender="anyone@shop.example.evil.example"))
 
 
+def test_domain_entry_covers_its_subdomains():
+    # A company sends from its own subdomains (a utility's billing system, 1 Dec 2026).
+    s = make_sub(senders=["@shop.example"])
+    assert matches(s, make_mail(sender="billing@mail.shop.example"))
+    assert matches(s, make_mail(sender="billing@a.b.shop.example"))
+    assert not matches(s, make_mail(sender="billing@mailshop.example"))
+
+
+def test_a_blocked_domain_blocks_its_subdomains():
+    s = make_sub(blocked=["@shop.example"])
+    assert not matches(s, make_mail(sender="promo@news.shop.example"))
+
+
+def test_subdomain_of_a_listed_domain_is_a_known_domain():
+    s = make_sub(senders=["@shop.example"])
+    assert sender_tag(s, "billing@mail.shop.example", set(), SHARED) == "new at known domain"
+
+
 def test_blocked_sender_never_matches():
     s = make_sub(blocked=["orders@shop.example"])
     assert not matches(s, make_mail())
