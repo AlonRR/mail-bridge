@@ -231,6 +231,9 @@ Host mail-bridge-register
 
 A session then runs, for example,
 `ssh mail-bridge-register subscribe --address <its bus address> --name parcels --keyword "has shipped"`.
+Checked on 1 Dec 2026: `status`, `read <ref>` and no command were each refused (exit 2); `list`
+and a test registration added then removed worked, and each queued its notice to the admin
+session.
 
 ## 8. Check
 
