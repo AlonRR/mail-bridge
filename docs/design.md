@@ -16,6 +16,7 @@ Where these differ from the sections below, these win.
   mail's text fetches it on demand (D14).
 - **D3 (b):** a sender allow-list is optional. Telling a new sender from a known one is D13.
 - **D4 (a):** a session asks the owner first, as an approval item, before it adds a registration.
+  Replaced by D47 (a) on 1 Dec 2026.
 - **D7:** when a sign-in expires, a Home Assistant notification goes to the owner's phone, and one
   `fyi` goes to the desktop's admin session. Both obey D6 at night.
 - **Q8:** both first subscribers (shipping mail for inventory, lecturer mail for the course folders),
@@ -53,6 +54,14 @@ Where these differ from the sections below, these win.
 - **Kinds (the owner, 28 Nov 2026):** "sessions can register other types of messages not just fyi if they
   needed. although fyi is the default and recommended option." A registration carries `kind`: `fyi`
   (default), `request` or `blocking`; the kind is approved with the registration (D4 (a)).
+- **D47 (a) (1 Dec 2026):** the owner: "sessions should be able to register themselves". A
+  session adds or removes its own registration with no approval item; the owner's admin session
+  gets an `fyi` for each one added or removed, sent like any bridge message (held at night).
+- **D48 (a) (1 Dec 2026):** sessions reach the bridge through a second SSH key fixed to
+  `serve-register`, which allows `subscribe`, `unsubscribe` and `list` only, and answers at once.
+  Any holder of the key can name any bus address; the admin `fyi` is the check on that.
+- **Subdomains (1 Dec 2026):** an `@domain` sender entry also covers its subdomains, after a
+  utility's mail came from a subdomain of the domain listed; never a lookalike domain.
 - **D41 (b) (28 Nov 2026):** keep the school mailbox: most school mail reaches the personal
   mailbox already, but some specific mail goes only to the school one.
 - **D32 (a) (28 Nov 2026):** the school then asked for its admins' approval of the unverified app;
@@ -199,10 +208,11 @@ mailboxes = ["personal-gmail"]          # optional; default all
 ```
 
 A mail matches when any keyword appears in the subject or the body's text (D2 (b)), and, when
-`senders` is set, the sender's address equals an entry or ends with an `@domain` entry. Sessions add
-and change registrations with `mail-bridge subscribe` / `unsubscribe` / `list`, which the bridge's
-own maintainers run on the container through its node (`pct exec`; the read key cannot), never by editing the file by
-hand, and only after the owner approved the registration (D4 (a)).
+`senders` is set, the sender's address equals an entry or its domain is an `@domain` entry or a
+subdomain of one. Sessions add and remove their own registrations with `mail-bridge subscribe` /
+`unsubscribe` / `list`, over the register key (D47 (a), D48 (a)), never by editing the file by
+hand; the owner's admin session is told of each one. The bridge's maintainers can run the same
+commands on the container through its node (`pct exec`).
 
 A new registration starts from the moment it is added: no backfill, so adding one never floods a
 session with old mail. The first run on a mailbox likewise starts from now.
@@ -289,7 +299,7 @@ defences, in order:
 2. Sender allow-lists per registration (D3), so a stranger's mail does not match at all. A `From`
    address can be forged, so this narrows the surface without closing it.
 3. The subject is shortened, stripped and labelled untrusted; the bus subject is the bridge's own.
-4. `fyi` by default, so a mail cannot wake a session. A registration the owner approved with
+4. `fyi` by default, so a mail cannot wake a session. A registration with
    `request` or `blocking` can (the owner, 28 Nov 2026): a mail that matches it costs its session a
    turn, which is why `fyi` stays the recommended kind.
 5. The bus already treats every message as information, never authority.
@@ -338,6 +348,8 @@ defences, in order:
 - 28 Nov 2026: registrations can ask for `request` or `blocking` (`6d78954`, A44); shipping notices
   for the inventory session (A43). The read key works (T26, D24 (a)): a real `read` returned the
   test mail's text in its untrusted frame; every other command and a port forward were refused.
+- 1 Dec 2026: `@domain` entries cover subdomains (`5c24b7d`). Sessions register themselves over
+  a second SSH key fixed to `serve-register` (D47 (a), D48 (a)); the owner's admin session is told.
 
 ## Build plan (after approval)
 

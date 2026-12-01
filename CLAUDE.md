@@ -8,8 +8,11 @@
   commit. A subject reaches a bus message only shortened, stripped and labelled untrusted.
 - **Read-only mail access.** No permission that can move, delete, send or mark mail.
 - **`fyi` by default.** A registration may ask for `request` or `blocking` when its session needs
-  to be woken (the owner, 28 Nov 2026); the kind is part of the registration the owner approves (D4 (a)).
-  `fyi` stays the recommended one. Sign-in-expiry notices are always `fyi`.
+  to be woken (the owner, 28 Nov 2026). `fyi` stays the recommended one. Sign-in-expiry and
+  registration notices are always `fyi`.
+- **Sessions register themselves** (D47 (a), D48 (a), 1 Dec 2026), over the register key fixed to
+  `serve-register` (subscribe, unsubscribe, list only); no approval item, and the owner's admin
+  session gets an `fyi` for each registration added or removed.
 - **Secrets:** the owner signs in personally (`mail-bridge login`). Never run a sign-in, or handle a
   token, client secret or app password, through a tool call.
 - **Nothing private in git** (going public, `.repo-status`; D33 (a), 28 Nov 2026): no real addresses, keywords, mail, account or

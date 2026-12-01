@@ -201,6 +201,37 @@ A session then runs `ssh mail-bridge-read read 7f3a9c`. Anything else is refused
 2026 with `status`, a bad ref and no command (each refused, exit 2), and a port forward (refused as
 "administratively prohibited").
 
+### The register key
+
+Sessions add and remove their own registrations through a second key, fixed to
+`serve-register`, which allows `subscribe`, `unsubscribe` and `list` and nothing else (D48 (a),
+1 Dec 2026). Make it as the read key, with its own file:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C mail-bridge-register -f ~/.ssh/mail-bridge-register
+```
+
+Then add its line to the container's `authorized_keys`, keeping the read key's line:
+
+```bash
+printf 'restrict,command="/opt/mail-bridge/venv/bin/python -m mail_bridge serve-register" %s\n' \
+  "$(cat ~/.ssh/mail-bridge-register.pub)" |
+  ssh <node> 'pct exec <ctid> -- sh -c "umask 077 && cat >> /var/lib/mail-bridge/.ssh/authorized_keys"'
+```
+
+And a second entry in the desktop's `~/.ssh/config` (the host key is the one already taken):
+
+```
+Host mail-bridge-register
+    HostName <ct-ip>
+    User mail-bridge
+    IdentityFile ~/.ssh/mail-bridge-register
+    IdentitiesOnly yes
+```
+
+A session then runs, for example,
+`ssh mail-bridge-register subscribe --address <its bus address> --name parcels --keyword "has shipped"`.
+
 ## 8. Check
 
 ```bash

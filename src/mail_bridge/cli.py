@@ -297,6 +297,53 @@ def cmd_serve_read(a, now):
     return cmd_read(argparse.Namespace(ref=words[1]), now)
 
 
+_REGISTER = ("subscribe", "unsubscribe", "list")
+
+
+def _registration_text(verb: str, a, cfg: C.Config) -> str:
+    lines = [f"A session {verb} a mail-bridge registration over its SSH key (D47 (a), 1 Dec 2026).",
+             f"- name: {a.name}", f"- address: {a.address}"]  # fmt: skip
+    if verb == "added":
+        lines += [f"- kind: {a.kind}", f"- keywords: {', '.join(a.keyword)}",
+                  f"- senders: {', '.join(a.sender) or '(any)'}",
+                  f"- mailboxes: {', '.join(a.mailbox) or '(all)'}"]  # fmt: skip
+    lines += ["No reply needed. To undo it: mail-bridge unsubscribe on the container.",
+              f"bus: {cfg.from_address}"]  # fmt: skip
+    return "\n".join(lines)
+
+
+def cmd_serve_register(a, now):
+    """The second SSH forced command (D48 (a)): sessions register themselves, and nothing else.
+
+    Each registration added or removed is queued as an fyi to the owner's admin session
+    (D47 (a)), sent by the next poll like any other message, so it waits out quiet hours.
+    """
+    refuse = "mail-bridge over SSH runs only 'subscribe', 'unsubscribe' or 'list'"
+    try:
+        words = shlex.split(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
+    except ValueError:
+        words = []
+    if not words or words[0] not in _REGISTER:
+        print(refuse, file=sys.stderr)
+        return 2
+    try:
+        b = build_parser().parse_args(words)
+    except SystemExit:
+        print(refuse, file=sys.stderr)
+        return 2
+    code = COMMANDS[b.cmd](b, now)
+    if code != 0 or b.cmd == "list":
+        return code
+    cfg = _cfg()
+    if cfg.admin_address:
+        verb = "added" if b.cmd == "subscribe" else "removed"
+        State(paths.state_db()).enqueue(
+            f"register:{verb}:{b.address}:{b.name}:{now.isoformat()}", "bus", cfg.admin_address,
+            f"mail bridge: registration {verb}: {b.name}", _registration_text(verb, b, cfg),
+            now=now)  # fmt: skip
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mail-bridge", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -343,6 +390,10 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("ref")
     sub.add_parser("status")
     sub.add_parser("serve-read", help="the SSH forced command: allows only 'read <ref>'")
+    sub.add_parser(
+        "serve-register",
+        help="the second SSH forced command: allows only subscribe, unsubscribe and list",
+    )
     return p
 
 
@@ -350,7 +401,7 @@ COMMANDS = {
     "add-mailbox": cmd_add_mailbox, "login": cmd_login, "subscribe": cmd_subscribe,
     "unsubscribe": cmd_unsubscribe, "list": cmd_list, "allow": cmd_allow, "block": cmd_block,
     "poll": cmd_poll, "read": cmd_read, "review": cmd_review, "status": cmd_status,
-    "serve-read": cmd_serve_read,
+    "serve-read": cmd_serve_read, "serve-register": cmd_serve_register,
 }  # fmt: skip
 
 
