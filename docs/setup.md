@@ -249,6 +249,36 @@ CT mail-bridge status                          # each mailbox should say ok
 ssh mail-bridge-read status                          # must be refused
 ```
 
+## 9. The calendar (D50 (a), 3 Dec 2026)
+
+The bridge can read the owner's Outlook calendar, read-only, with its own sign-in that asks only for
+`Calendars.Read`. The mail sign-ins are not touched and never get this permission.
+
+1. In the Entra app registration of section 1: **API permissions**, **Add a permission**,
+   **Microsoft Graph**, **Delegated permissions**, `Calendars.Read`. Nothing else, and no admin
+   consent is needed on a personal account.
+2. On the container, add the source, then sign in (in your own terminal, with `ssh -t`; the same
+   `--no-browser --port N` form as for a mailbox works when the device code is refused):
+
+   ```bash
+   CT mail-bridge add-calendar outlook-cal
+   CT mail-bridge login outlook-cal
+   ```
+
+   (`CT` stands for however you run `mail-bridge` on the container, as in the sections above.)
+3. The first check, which shows whether a subscribed internet calendar (a Moodle iCal feed) appears
+   in Graph at all:
+
+   ```bash
+   CT mail-bridge calendars
+   CT mail-bridge events --days 7
+   ```
+
+4. A session asks for changes with `subscribe --calendar outlook-cal` over the register key
+   (section 7), with no keywords. Settings in `config.toml`: `[calendar] days = 14` is how far
+   ahead each poll looks (optional).
+5. Sessions at home read the events over the read key: `ssh mail-bridge-read events --json`.
+
 ## When a sign-in expires
 
 The bridge stops reading that mailbox, sends one Home Assistant notification and one bus `fyi` to

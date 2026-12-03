@@ -281,6 +281,60 @@ desktop's admin session ("mailbox X is not being read since <time>; the owner ne
 again"), once per expiry, not once per run (D7 (26 Nov)); at night both wait for 09:00 (D6 (a)). `mail-bridge status`
 lists each mailbox and when it last read.
 
+## Calendar (D50 (a), D52 (a), 3 Dec 2026)
+
+The bridge also reads the owner's Outlook calendar, read-only. It is a second kind of source beside
+the mailboxes, and holds no create, edit or delete call.
+
+- **A source and its grant.** `mail-bridge add-calendar <name>` adds a source (a `[[calendar_source]]`
+  entry in `subscriptions.toml`; its name is unique across mailboxes and calendars). `mail-bridge
+  login <name>` signs it in with the same device-code and `--no-browser --port` flows as a Graph
+  mailbox, but with the scope list exactly `["Calendars.Read"]` (MSAL adds `offline_access`), in its
+  own token cache file. The mail grant stays `["Mail.Read"]` and never requests the calendar scope.
+  Q51: the calendar is on the same personal Microsoft account the `outlook` mailbox reads.
+- **Reading.** `GET /me/calendars`, then for each calendar `GET /me/calendars/{id}/calendarView`
+  for a window, with `$select=id,subject,start,end,isAllDay,lastModifiedDateTime`, following
+  `@odata.nextLink`, and `Prefer: outlook.timezone="<mail.timezone>"`. Every request is a GET:
+  tests record the method of each request on a fake transport, assert the scope list, and scan the
+  calendar sources for any write call or non-GET verb.
+- **`mail-bridge events [--days N] [--json]`** prints the coming events of every source, sorted by
+  start. N is 1 to 60, default 14. This is a small stable interface:
+  - Text: one line per event, `2026-12-05 10:00-11:00  <title>  [<calendar>]`; an all-day event
+    is `2026-12-05 all day  <title>  [<calendar>]`. Times are in `mail.timezone`.
+  - `--json`: one JSON list of objects, each with exactly the keys `title` (string), `start` and
+    `end` (ISO 8601 with offset, minutes precision, in `mail.timezone`), `all_day` (boolean) and
+    `calendar` (the calendar's name). No ids and no modified times.
+  - Titles are untrusted text: control and format characters are stripped as for a mail subject,
+    but a title is never shortened.
+  - Exit 0 on success; 1 if any source could not be read (the others are still printed, and the
+    reason goes to stderr); 2 if no calendar source is set up.
+  - `mail-bridge calendars` lists `<source>: <calendar name>` lines, the first check after a
+    sign-in (does a subscribed internet calendar show up in Graph at all).
+  - Over SSH the read key runs `events` (D52 (a)); `calendars` is for the owner's terminal.
+- **The change signal.** Each poll reads each source over the next `[calendar] days` days (config,
+  default 14) and keeps `id`, `start` and `lastModifiedDateTime` per event in `state.db` (the
+  title is not kept). The source's last successful poll is its watermark.
+  - The first poll of a source sets the baseline and sends nothing.
+  - An id not seen before is **added** only if its modified time is newer than the previous
+    successful poll: an old event that merely enters the window as time passes is recorded
+    silently. An id whose modified time moved is **changed**.
+  - An id that is missing is **removed** only if its recorded start is still in the future and
+    inside the window; an event that slid into the past is dropped silently.
+- **Registering.** `subscribe --address A --name N --calendar <source> [--kind K]`, with no
+  keywords, senders or mailboxes; it works over the register key like any registration (the admin
+  `fyi` says `calendar: <source>`). A registration is for mail or for one calendar, never both.
+  It is stored with a `calendar = "<source>"` field.
+- **The message.** Per poll and per calendar registration with changes, one bus message through
+  the outbox (so quiet hours and send-once apply), kind = the registration's kind (default `fyi`).
+  Subject `calendar change: <registration name>`. Body: one line per change, `added`, `changed` or
+  `removed`, the start, and for added and changed the title as `[untrusted] <title>` shortened to
+  120 characters (a removed event has no title: none is kept); at most 30 lines; then the hint
+  `mail-bridge events --json`.
+- **Expiry.** A calendar grant that expires is handled as a mailbox's is: one Home Assistant
+  notification and one admin `fyi`, and the source is not read again until `login` is run.
+- **Privacy.** Logs carry counts only (`calendar_read`: events, added, changed, removed), never a
+  title or a calendar name; tests use made-up titles.
+
 ## Credentials
 
 - **The owner signs in personally**, in their own terminal: `mail-bridge login <mailbox>` on the
@@ -363,6 +417,10 @@ defences, in order:
   test mail's text in its untrusted frame; every other command and a port forward were refused.
 - 1 Dec 2026: `@domain` entries cover subdomains (`5c24b7d`). Sessions register themselves over
   a second SSH key fixed to `serve-register` (D47 (a), D48 (a)); the owner's admin session is told.
+- 3 Dec 2026: the read-only calendar reader (D50 (a)) is built test-first on the branch `calendar`:
+  a calendar source with its own `Calendars.Read` grant, `events` and `calendars`, the change
+  signal and `subscribe --calendar`, and the read key's `events` (D52 (a)). Not yet deployed:
+  the Entra permission, `add-calendar` and `login` are the owner's steps (`docs/setup.md`, 9).
 
 ## Build plan (after approval)
 
