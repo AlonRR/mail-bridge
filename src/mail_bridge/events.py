@@ -4,6 +4,7 @@ Read-only: nothing here talks to a network. A title is the calendar owner's or a
 so it is untrusted: control characters are stripped (as for a mail subject), but it is never cut.
 """
 
+from dataclasses import dataclass
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -47,3 +48,44 @@ def as_line(e: Event, tz: str) -> str:
 
 def in_order(events: list[Event]) -> list[Event]:
     return sorted(events, key=lambda e: (e.start, e.end, e.title))
+
+
+@dataclass(frozen=True)
+class Change:
+    kind: str  # added, changed or removed
+    start: datetime
+    title: str  # empty for a removed event: state.db keeps no title
+
+
+def diff(
+    previous: dict[str, tuple[datetime, datetime]],
+    current: list[Event],
+    last_poll: datetime | None,
+    now: datetime,
+    window_end: datetime,
+) -> list[Change]:
+    """What changed since the last successful poll (D50 (a)).
+
+    `previous` is {id: (start, modified)} as recorded then. With no `last_poll` this is the
+    source's first poll: a baseline, no changes. An id not seen before is "added" only if its
+    modified time is newer than the last poll, since an old event also appears when it merely
+    slides into the window. A moved modified time is "changed". An id missing now is "removed"
+    only if its recorded start is still ahead and inside the window; one that slid into the past
+    left silently.
+    """
+    if last_poll is None:
+        return []
+    out: list[Change] = []
+    here = set()
+    for e in in_order(current):
+        here.add(e.id)
+        old = previous.get(e.id)
+        if old is None:
+            if e.modified > last_poll:
+                out.append(Change("added", e.start, e.title))
+        elif e.modified != old[1]:
+            out.append(Change("changed", e.start, e.title))
+    for id_, (start, _) in sorted(previous.items(), key=lambda kv: kv[1][0]):
+        if id_ not in here and now < start <= window_end:
+            out.append(Change("removed", start, ""))
+    return out

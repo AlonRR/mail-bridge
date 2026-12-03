@@ -149,8 +149,9 @@ def cmd_calendars(a, now):
 def cmd_subscribe(a, now):
     C.add_subscription(paths.subscriptions(), address=a.address, name=a.name,
                        keywords=a.keyword, senders=a.sender, mailboxes=a.mailbox,
-                       kind=a.kind, now=now)  # fmt: skip
-    print(f"Registered {a.name!r} for {a.address} ({a.kind}), from now on.")
+                       kind=a.kind, calendar=a.calendar, now=now)  # fmt: skip
+    what = f"calendar {a.calendar} changes" if a.calendar else "mail matches"
+    print(f"Registered {a.name!r} for {a.address} ({a.kind}), {what}, from now on.")
     return 0
 
 
@@ -165,9 +166,16 @@ def cmd_list(a, now):
     print("Mailboxes:")
     for m in cfg.mailboxes:
         print(f"  {m.name} ({m.provider})")
+    if cfg.calendars:
+        print("Calendars:")
+        for c in cfg.calendars:
+            print(f"  {c.name}")
     print("Registrations:")
     for s in cfg.subscriptions:
         print(f"  {s.name}  ->  {s.address}")
+        if s.calendar:
+            print(f"    calendar:  {s.calendar}")
+            continue
         print(f"    keywords:  {', '.join(s.keywords)}")
         print(f"    senders:   {', '.join(s.senders) or '(any)'}")
         if s.known:
@@ -227,6 +235,11 @@ def cmd_poll(a, now):
                 readers[mb.name] = make_reader(cfg, mb)
             except Exception as e:
                 log.write("read_error", mailbox=mb.name, error=type(e).__name__)
+        for cal in cfg.calendars:
+            try:
+                readers[cal.name] = make_calendar_reader(cfg, cal)
+            except Exception as e:
+                log.write("read_error", calendar=cal.name, error=type(e).__name__)
         result = run_poll(cfg, state, readers, make_bus(cfg), make_notifier(cfg), log, now=now)
         state.close()
         print(" ".join(f"{k}={v}" for k, v in result.items()))
@@ -302,6 +315,13 @@ def cmd_status(a, now):
         err = f", last error {s.last_error}" if s.last_error else ""
         print(f"  {m.name} ({m.provider}): {s.status}{extra}, last good read {s.last_good or '-'}"
               f"{err}")  # fmt: skip
+    if cfg.calendars:
+        print("Calendars:")
+        for c in cfg.calendars:
+            s = state.mailbox(c.name)
+            extra = f", since {s.expired_since}" if s.status == "expired" else ""
+            err = f", last error {s.last_error}" if s.last_error else ""
+            print(f"  {c.name}: {s.status}{extra}, last good read {s.last_good or '-'}{err}")
     q = state.queued()
     word = "held for quiet hours" if in_quiet_hours(now, cfg.timezone) else "waiting to send"
     print(f"Outbox: {len(q)} {word}")
@@ -414,9 +434,13 @@ def _registration_text(verb: str, a, cfg: C.Config) -> str:
     lines = [f"A session {verb} a mail-bridge registration over its SSH key (D47 (a), 1 Dec 2026).",
              f"- name: {a.name}", f"- address: {a.address}"]  # fmt: skip
     if verb == "added":
-        lines += [f"- kind: {a.kind}", f"- keywords: {', '.join(a.keyword)}",
-                  f"- senders: {', '.join(a.sender) or '(any)'}",
-                  f"- mailboxes: {', '.join(a.mailbox) or '(all)'}"]  # fmt: skip
+        lines.append(f"- kind: {a.kind}")
+        if a.calendar:
+            lines.append(f"- calendar: {a.calendar}")
+        else:
+            lines += [f"- keywords: {', '.join(a.keyword)}",
+                      f"- senders: {', '.join(a.sender) or '(any)'}",
+                      f"- mailboxes: {', '.join(a.mailbox) or '(all)'}"]  # fmt: skip
     lines += ["No reply needed. To undo it: mail-bridge unsubscribe on the container.",
               f"bus: {cfg.from_address}"]  # fmt: skip
     return "\n".join(lines)
@@ -489,7 +513,8 @@ def build_parser() -> argparse.ArgumentParser:
     x = sub.add_parser("subscribe", help="add a registration, after the owner approved it")
     x.add_argument("--address", required=True)
     x.add_argument("--name", required=True)
-    x.add_argument("--keyword", action="append", required=True)
+    x.add_argument("--keyword", action="append", default=[])
+    x.add_argument("--calendar", default="", help="a calendar source: its changes, no keywords")
     x.add_argument("--sender", action="append", default=[])
     x.add_argument("--mailbox", action="append", default=[])
     x.add_argument(

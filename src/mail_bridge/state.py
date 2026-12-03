@@ -38,6 +38,13 @@ CREATE TABLE IF NOT EXISTS mailbox (
     last_good TEXT,
     last_error TEXT
 );
+CREATE TABLE IF NOT EXISTS cal_event (   -- the calendar change signal: no title is kept
+    source TEXT NOT NULL,
+    id TEXT NOT NULL,
+    start TEXT NOT NULL,
+    modified TEXT NOT NULL,
+    PRIMARY KEY (source, id)
+);
 CREATE TABLE IF NOT EXISTS sender_seen (
     sub_name TEXT NOT NULL,
     address TEXT NOT NULL,
@@ -184,6 +191,26 @@ class State:
             (_iso(now), name),
         )
         return cur.rowcount == 1
+
+    # calendar events: id, start and lastModifiedDateTime per event, nothing else
+    def calendar_events(self, source: str) -> dict[str, tuple[datetime, datetime]]:
+        rows = self.db.execute(
+            "SELECT id, start, modified FROM cal_event WHERE source=?", (source,)
+        )
+        return {i: (datetime.fromisoformat(s), datetime.fromisoformat(m)) for i, s, m in rows}
+
+    def replace_calendar_events(self, source: str, events) -> None:
+        self.db.execute("BEGIN")
+        try:
+            self.db.execute("DELETE FROM cal_event WHERE source=?", (source,))
+            self.db.executemany(
+                "INSERT OR REPLACE INTO cal_event (source, id, start, modified) VALUES (?,?,?,?)",
+                [(source, e.id, _iso(e.start), _iso(e.modified)) for e in events],
+            )
+            self.db.execute("COMMIT")
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
 
     # senders
     def record_sender(self, sub_name: str, address: str) -> None:

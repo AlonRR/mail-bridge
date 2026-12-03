@@ -36,20 +36,21 @@ class Notifier(Protocol):
     def notify(self, title: str, message: str) -> None: ...
 
 
-def _expiry_text(mailbox: str, since: datetime, tz: str) -> str:
+def _expiry_text(mailbox: str, since: datetime, tz: str, what: str = "mailbox") -> str:
     from zoneinfo import ZoneInfo
 
     when = since.astimezone(ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M")
     return (
-        f"The mail bridge has not read mailbox {mailbox} since {when}: its sign-in expired.\n"
+        f"The mail bridge has not read {what} {mailbox} since {when}: its sign-in expired.\n"
         f"The owner signs in again with: uv run mail-bridge login {mailbox}\n"
         "Sent by the mail bridge; no reply is read."
     )
 
 
-def _queue_expiry(cfg: Config, state: State, mailbox: str, now: datetime) -> None:
+def _queue_expiry(cfg: Config, state: State, mailbox: str, now: datetime,
+                  what: str = "mailbox") -> None:  # fmt: skip
     key = f"expiry:{mailbox}:{now.isoformat()}"
-    text = _expiry_text(mailbox, now, cfg.timezone)
+    text = _expiry_text(mailbox, now, cfg.timezone, what)
     if cfg.admin_address:
         state.enqueue(key + ":bus", "bus", cfg.admin_address, "mail bridge: sign-in expired", text,
                       now=now, mailbox=mailbox)  # fmt: skip
@@ -85,7 +86,7 @@ def read_and_queue(cfg: Config, state: State, readers: dict, log: EventLog, now:
         for mail in mails:
             addr = sender_address(mail.sender)
             for sub in cfg.subscriptions:
-                if not matches(sub, mail):
+                if sub.calendar or not matches(sub, mail):
                     continue
                 n_match += 1
                 tag = sender_tag(sub, addr, state.seen_domains(sub.name), cfg.shared_domains)
@@ -150,7 +151,10 @@ def run_poll(cfg: Config, state: State, readers: dict, bus: Bus, ha: Notifier | 
              log: EventLog, *, now: datetime) -> dict:  # fmt: skip
     t0 = time.monotonic()
     log.write("run_start")
+    from .calendar_poll import read_calendars  # after AuthExpired, which it imports from here
+
     queued = read_and_queue(cfg, state, readers, log, now)
+    queued += read_calendars(cfg, state, readers, log, now)
     result = flush(cfg, state, bus, ha, log, now)
     result["queued"] = queued
     log.write("run_end", duration_s=round(time.monotonic() - t0, 2), **result)

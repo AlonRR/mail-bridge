@@ -120,7 +120,12 @@ def test_a_calendar_id_cannot_reach_another_path():
 # No write path (D50 (a)): the source of everything the calendar feature adds holds only GET.
 
 SRC = Path(__file__).parent.parent / "src" / "mail_bridge"
-CALENDAR_SOURCES = ["providers/graph_calendar.py", "providers/graph.py", "events.py"]
+CALENDAR_SOURCES = [
+    "providers/graph_calendar.py",
+    "providers/graph.py",
+    "events.py",
+    "calendar_poll.py",
+]
 
 
 @pytest.mark.parametrize("name", CALENDAR_SOURCES)
