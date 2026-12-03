@@ -19,7 +19,7 @@ import os
 from collections.abc import Callable
 
 from . import paths, store
-from .poll import AuthExpired
+from .poll import AuthExpired, NeverSignedIn
 
 GRAPH_SCOPES = ["Mail.Read"]  # MSAL adds offline_access, openid and profile itself
 CALENDAR_SCOPES = ["Calendars.Read"]  # a calendar source has its own grant (D50 (a))
@@ -155,7 +155,7 @@ def graph_auth(mailbox: str, client_id: str, calendar: bool = False) -> Callable
         if not username:
             # Never signed in. Asking MSAL with no name returns every cached account, and the
             # first would be another mailbox's (28 Nov 2026).
-            raise AuthExpired(mailbox)
+            raise NeverSignedIn(mailbox)
         accts = app.get_accounts(username=username)
         result = app.acquire_token_silent_with_error(scopes, account=accts[0]) if accts else None
         cached["t"] = msal_result_or_raise(mailbox, result)

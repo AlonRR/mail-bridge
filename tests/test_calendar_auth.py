@@ -4,7 +4,7 @@ import pytest
 
 from mail_bridge import auth, cli, paths
 from mail_bridge import config as C
-from mail_bridge.poll import AuthExpired
+from mail_bridge.poll import NeverSignedIn
 
 
 class ScopeApp:
@@ -82,8 +82,8 @@ def test_calendar_token_is_got_with_calendar_scopes(apps):
     assert apps["calendar"].scopes[-1] == ["Calendars.Read"]
 
 
-def test_an_unsigned_calendar_is_expired_not_borrowed(apps):
-    with pytest.raises(AuthExpired):
+def test_an_unsigned_calendar_is_never_signed_in_not_borrowed(apps):
+    with pytest.raises(NeverSignedIn):
         auth.graph_auth("never-signed", "cid", calendar=True)()
 
 

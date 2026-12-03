@@ -10,7 +10,7 @@ from .config import Config
 from .events import diff
 from .fyi import build_calendar_body, calendar_subject
 from .log import EventLog
-from .poll import AuthExpired, _queue_expiry
+from .poll import AuthExpired, NeverSignedIn, _queue_expiry
 from .state import State
 
 
@@ -24,6 +24,9 @@ def read_calendars(cfg: Config, state: State, readers: dict, log: EventLog, now:
         end = now + timedelta(days=cfg.calendar_days)
         try:
             events = reader.fetch(now, end)
+        except NeverSignedIn:
+            log.write("not_signed_in", calendar=cal.name)
+            continue
         except AuthExpired:
             if state.mark_expired(cal.name, now):
                 _queue_expiry(cfg, state, cal.name, now, what="calendar")

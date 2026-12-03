@@ -200,6 +200,21 @@ def test_an_expired_calendar_alerts_once_and_is_not_read_again(tmp_path):
     assert to == "machine/admin" and "expired" in subject and "login cal" in body
 
 
+def test_a_calendar_never_signed_in_waits_quietly(tmp_path):
+    # Added on the container before its first login (3 Dec 2026): that is not an expiry, so no
+    # phone alert and no admin fyi; it is read once the owner signs in.
+    from mail_bridge.poll import NeverSignedIn
+
+    cfg, state, log = setup(tmp_path)
+    cal, bus, ha = FakeCal(fail=NeverSignedIn("cal")), FakeBus(), FakeNotifier()
+    poll(cfg, state, log, cal, bus, T, ha)
+    poll(cfg, state, log, cal, bus, T + timedelta(minutes=5), ha)
+    assert state.mailbox("cal").status != "expired"
+    assert ha.sent == [] and bus.sent == []
+    assert len(cal.windows) == 2  # tried each run, so a login is picked up at once
+    assert "not_signed_in" in (tmp_path / "log.jsonl").read_text(encoding="utf-8")
+
+
 def test_another_error_keeps_the_baseline(tmp_path):
     cfg, state, log, cal, bus = baseline(tmp_path, [ev("e-1")])
     cal.fail = RuntimeError("down")

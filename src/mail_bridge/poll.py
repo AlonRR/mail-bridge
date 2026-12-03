@@ -24,6 +24,10 @@ class AuthExpired(Exception):
     """A mailbox's sign-in can no longer be refreshed; the owner must log in again."""
 
 
+class NeverSignedIn(AuthExpired):
+    """No sign-in yet: a source added before its first login. Not an expiry, so no alert."""
+
+
 class Reader(Protocol):
     def fetch(self, since: datetime) -> list[Mail]: ...
 
