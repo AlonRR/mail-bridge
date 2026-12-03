@@ -22,6 +22,7 @@ from . import paths, store
 from .poll import AuthExpired
 
 GRAPH_SCOPES = ["Mail.Read"]  # MSAL adds offline_access, openid and profile itself
+CALENDAR_SCOPES = ["Calendars.Read"]  # a calendar source has its own grant (D50 (a))
 GMAIL_SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
 GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"  # noqa: S105 - a public endpoint
 
@@ -81,7 +82,7 @@ def msal_persistence(path: str, os_name: str):
     return FilePersistence(path)
 
 
-def _msal_app(client_id: str):
+def _msal_app(client_id: str, calendar: bool = False):
     import msal
     from msal_extensions import PersistedTokenCache
 
@@ -90,13 +91,18 @@ def _msal_app(client_id: str):
     paths.home().mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
         os.chmod(paths.home(), 0o700)
-    cache = PersistedTokenCache(msal_persistence(str(paths.msal_cache()), os.name))
+    cache_path = paths.msal_cache_calendar() if calendar else paths.msal_cache()
+    cache = PersistedTokenCache(msal_persistence(str(cache_path), os.name))
     return msal.PublicClientApplication(
         client_id, authority="https://login.microsoftonline.com/common", token_cache=cache
     )
 
 
-def _graph_paste_sign_in(app, port: int) -> dict:
+def _app(client_id: str, calendar: bool):
+    return _msal_app(client_id, calendar=True) if calendar else _msal_app(client_id)
+
+
+def _graph_paste_sign_in(app, port: int, scopes: list[str]) -> dict:
     """A browser sign-in with no listener, for a school that refuses the device code (D31 (a)).
 
     The registration needs the redirect URI http://localhost (Mobile and desktop applications);
@@ -105,7 +111,7 @@ def _graph_paste_sign_in(app, port: int) -> dict:
     from urllib.parse import parse_qsl, urlsplit
 
     flow = app.initiate_auth_code_flow(
-        GRAPH_SCOPES, redirect_uri=f"http://localhost:{port}", prompt="select_account"
+        scopes, redirect_uri=f"http://localhost:{port}", prompt="select_account"
     )
     print("Open this link in your browser and sign in:", flush=True)
     print(flow["auth_uri"], flush=True)
@@ -117,12 +123,13 @@ def _graph_paste_sign_in(app, port: int) -> dict:
     return app.acquire_token_by_auth_code_flow(flow, dict(parse_qsl(urlsplit(pasted).query)))
 
 
-def graph_login(mailbox: str, client_id: str, port: int = 0) -> None:
-    app = _msal_app(client_id)
+def graph_login(mailbox: str, client_id: str, port: int = 0, calendar: bool = False) -> None:
+    app = _app(client_id, calendar)
+    scopes = CALENDAR_SCOPES if calendar else GRAPH_SCOPES
     if port:
-        result = _graph_paste_sign_in(app, port)
+        result = _graph_paste_sign_in(app, port, scopes)
     else:
-        flow = app.initiate_device_flow(scopes=GRAPH_SCOPES)
+        flow = app.initiate_device_flow(scopes=scopes)
         if "user_code" not in flow:
             raise SystemExit(f"Microsoft refused to start the sign-in: {flow.get('error')}")
         print(flow["message"], flush=True)  # the URL and the one-time code, for the owner
@@ -133,11 +140,12 @@ def graph_login(mailbox: str, client_id: str, port: int = 0) -> None:
         )
     username = (result.get("id_token_claims") or {}).get("preferred_username", "")
     _save_account(mailbox, username)
-    print(f"Signed in mailbox {mailbox}.")
+    print(f"Signed in {'calendar' if calendar else 'mailbox'} {mailbox}.")
 
 
-def graph_auth(mailbox: str, client_id: str) -> Callable[[], str]:
-    app = _msal_app(client_id)
+def graph_auth(mailbox: str, client_id: str, calendar: bool = False) -> Callable[[], str]:
+    app = _app(client_id, calendar)
+    scopes = CALENDAR_SCOPES if calendar else GRAPH_SCOPES
     cached: dict = {}
 
     def get() -> str:
@@ -149,9 +157,7 @@ def graph_auth(mailbox: str, client_id: str) -> Callable[[], str]:
             # first would be another mailbox's (28 Nov 2026).
             raise AuthExpired(mailbox)
         accts = app.get_accounts(username=username)
-        result = (
-            app.acquire_token_silent_with_error(GRAPH_SCOPES, account=accts[0]) if accts else None
-        )
+        result = app.acquire_token_silent_with_error(scopes, account=accts[0]) if accts else None
         cached["t"] = msal_result_or_raise(mailbox, result)
         return cached["t"]
 

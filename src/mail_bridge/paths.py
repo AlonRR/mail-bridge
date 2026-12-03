@@ -45,6 +45,11 @@ def msal_cache() -> Path:
     return home() / "msal-cache.bin"
 
 
+def msal_cache_calendar() -> Path:
+    """The calendar grant's own cache: a Calendars.Read sign-in never shares one with mail."""
+    return home() / "msal-cache-calendar.bin"
+
+
 def google_client() -> Path:
     return home() / "google-client.json"
 

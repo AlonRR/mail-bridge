@@ -43,6 +43,7 @@ class Subscription:
     mailboxes: list[str] = field(default_factory=list)
     added: datetime = field(default_factory=lambda: datetime(1970, 1, 1, tzinfo=UTC))
     kind: str = "fyi"  # the bus kind; request and blocking wake the recipient
+    calendar: str = ""  # a calendar source name: the registration is for its changes, no keywords
 
 
 @dataclass
@@ -52,9 +53,18 @@ class MailboxConf:
 
 
 @dataclass
+class CalendarConf:
+    """A read-only Outlook calendar source (D50 (a)): its own name, grant and token cache."""
+
+    name: str
+
+
+@dataclass
 class Config:
     mailboxes: list[MailboxConf]
     subscriptions: list[Subscription]
+    calendars: list[CalendarConf] = field(default_factory=list)
+    calendar_days: int = 14
     from_address: str = ""
     admin_address: str = ""
     shared_domains: set[str] = field(default_factory=lambda: set(SHARED_DOMAINS))
@@ -81,17 +91,32 @@ def _sender(s: str) -> str:
     return s
 
 
-def _validate(sub: Subscription, mailbox_names: set[str]) -> Subscription:
+def _validate_target(sub: Subscription, calendar_names) -> None:
+    """A registration is for mail (keywords) or for one calendar's changes, never both."""
+    if sub.calendar:
+        if sub.calendar not in calendar_names:
+            raise ConfigError(f"no calendar named {sub.calendar!r}")
+        if sub.keywords or sub.senders or sub.mailboxes:
+            raise ConfigError("a calendar registration takes no keywords, senders or mailboxes")
+        return
+    kws = [" ".join(k.split()).casefold() for k in sub.keywords]
+    if not kws or any(len(k) < 2 for k in kws):
+        raise ConfigError("a registration needs at least one keyword of 2 or more characters")
+    sub.keywords = kws
+
+
+def _validate(
+    sub: Subscription,
+    mailbox_names: set[str],
+    calendar_names: frozenset[str] | set[str] = frozenset(),
+) -> Subscription:
     if not _ADDRESS.match(sub.address):
         raise ConfigError(f"not a bus address (machine/name): {sub.address!r}")
     try:
         check_name(sub.name)
     except ValueError as e:
         raise ConfigError(str(e)) from None
-    kws = [" ".join(k.split()).casefold() for k in sub.keywords]
-    if not kws or any(len(k) < 2 for k in kws):
-        raise ConfigError("a registration needs at least one keyword of 2 or more characters")
-    sub.keywords = kws
+    _validate_target(sub, calendar_names)
     if sub.kind not in ("fyi", "request", "blocking"):
         raise ConfigError(f"a registration's kind is fyi, request or blocking, not {sub.kind!r}")
     sub.senders = [_sender(s) for s in sub.senders]
@@ -106,12 +131,24 @@ def _validate(sub: Subscription, mailbox_names: set[str]) -> Subscription:
 
 
 def _parse(data: dict) -> tuple[list[MailboxConf], list[Subscription], list[str]]:
+    return _parse_all(data)[:3]
+
+
+def _parse_all(data: dict):
     mbs = []
     for m in data.get("mailbox", []):
         if not _MAILBOX.match(m.get("name", "")) or m.get("provider") not in PROVIDERS:
             raise ConfigError(f"bad mailbox entry: name {m.get('name')!r}")
         mbs.append(MailboxConf(name=m["name"], provider=m["provider"]))
+    cals = []
+    for c in data.get("calendar_source", []):
+        if not _MAILBOX.match(c.get("name", "")):
+            raise ConfigError(f"bad calendar entry: name {c.get('name')!r}")
+        cals.append(CalendarConf(name=c["name"]))
     names = {m.name for m in mbs}
+    cal_names = {c.name for c in cals}
+    if len(names) != len(mbs) or len(cal_names) != len(cals) or names & cal_names:
+        raise ConfigError("mailbox and calendar names must be unique (each has its own grant)")
     subs = []
     for s in data.get("subscription", []):
         subs.append(
@@ -126,23 +163,30 @@ def _parse(data: dict) -> tuple[list[MailboxConf], list[Subscription], list[str]
                     mailboxes=list(s.get("mailboxes", [])),
                     added=s.get("added", datetime(1970, 1, 1, tzinfo=UTC)),
                     kind=s.get("kind", "fyi"),
+                    calendar=s.get("calendar", ""),
                 ),
                 names,
+                cal_names,
             )
         )
     if len({s.name for s in subs}) != len(subs):
         raise ConfigError("registration names must be unique")
     blocked_all = [_sender(b) for b in data.get("blocked", [])]
-    return mbs, subs, blocked_all
+    return mbs, subs, blocked_all, cals
 
 
 def load_config(subs_path: Path, local_path: Path | None) -> Config:
-    mbs, subs, blocked_all = _parse(_read(subs_path))
+    mbs, subs, blocked_all, cals = _parse_all(_read(subs_path))
     for s in subs:
         s.blocked = sorted(set(s.blocked) | set(blocked_all))
     local = _read(local_path)
-    bus, ha, mail, graph = (local.get(k, {}) for k in ("bus", "ha", "mail", "graph"))
-    cfg = Config(mailboxes=mbs, subscriptions=subs, blocked_all=blocked_all)
+    bus, ha, mail, graph, cal = (
+        local.get(k, {}) for k in ("bus", "ha", "mail", "graph", "calendar")
+    )
+    cfg = Config(mailboxes=mbs, subscriptions=subs, blocked_all=blocked_all, calendars=cals)
+    cfg.calendar_days = int(cal.get("days", cfg.calendar_days))
+    if cfg.calendar_days < 1:
+        raise ConfigError("[calendar] days is 1 or more")
     cfg.from_address = bus.get("from", cfg.from_address)
     cfg.admin_address = bus.get("admin", cfg.admin_address)
     cfg.bus_exe = bus.get("exe", cfg.bus_exe)
@@ -174,26 +218,43 @@ def add_subscription(
     *,
     address: str,
     name: str,
-    keywords: list[str],
+    keywords: list[str] | None = None,
     senders: list[str] | None = None,
     mailboxes: list[str] | None = None,
     kind: str = "fyi",
+    calendar: str = "",
     now: datetime,
 ) -> None:
     def fn(data):
         subs = data.setdefault("subscription", [])
         if any(s.get("name") == name for s in subs):
             raise ConfigError(f"a registration named {name!r} already exists")
-        entry = {"address": address, "name": name, "keywords": list(keywords)}
+        entry = {"address": address, "name": name, "keywords": list(keywords or [])}
         entry["senders"] = list(senders or [])
         entry["mailboxes"] = list(mailboxes or [])
         entry["added"] = now.astimezone(UTC)
         if kind != "fyi":
             entry["kind"] = kind
+        if calendar:
+            entry["calendar"] = calendar
         names = {m.get("name") for m in data.get("mailbox", [])}
-        sub = _validate(Subscription(known=[], blocked=[], **entry), names)
+        cal_names = {c.get("name") for c in data.get("calendar_source", [])}
+        sub = _validate(Subscription(known=[], blocked=[], **entry), names, cal_names)
         entry.update(keywords=sub.keywords, senders=sub.senders)
+        if calendar:  # a calendar registration is stored without the mail-only fields
+            for k in ("keywords", "senders", "mailboxes"):
+                del entry[k]
         subs.append(entry)
+
+    _mutate(path, fn)
+
+
+def add_calendar(path: Path, name: str) -> None:
+    def fn(data):
+        cals = data.setdefault("calendar_source", [])
+        if any(c.get("name") == name for c in cals):
+            raise ConfigError(f"a calendar named {name!r} already exists")
+        cals.append({"name": name})
 
     _mutate(path, fn)
 

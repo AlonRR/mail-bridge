@@ -74,6 +74,12 @@ def cmd_add_mailbox(a, now):
     return 0
 
 
+def cmd_add_calendar(a, now):
+    C.add_calendar(paths.subscriptions(), a.name)
+    print(f"Added calendar {a.name} (read-only, its own sign-in). Next: mail-bridge login {a.name}")
+    return 0
+
+
 def cmd_subscribe(a, now):
     C.add_subscription(paths.subscriptions(), address=a.address, name=a.name,
                        keywords=a.keyword, senders=a.sender, mailboxes=a.mailbox,
@@ -265,13 +271,21 @@ def cmd_login(a, now):
         auth.ha_login()
         return 0
     cfg = _cfg()
+    cal = next((c for c in cfg.calendars if c.name == a.mailbox), None)
     mb = next((m for m in cfg.mailboxes if m.name == a.mailbox), None)
-    if mb is None:
-        print(f"no mailbox named {a.mailbox!r}; add it with add-mailbox", file=sys.stderr)
+    if mb is None and cal is None:
+        print(f"no mailbox or calendar named {a.mailbox!r}; add it with add-mailbox or "
+              "add-calendar", file=sys.stderr)  # fmt: skip
         return 2
     if a.no_browser and not a.port:
         print("--no-browser needs --port, the localhost port to put in the link", file=sys.stderr)
         return 2
+    if cal is not None:
+        # The calendar's own grant, Calendars.Read only; the same two sign-in flows as Graph mail.
+        auth.graph_login(cal.name, cfg.graph_client_id, port=a.port if a.no_browser else 0,
+                         calendar=True)  # fmt: skip
+        State(paths.state_db()).mark_ok(cal.name, now)
+        return 0
     if mb.provider == "graph":
         # Without --no-browser: the device code. With it: a browser sign-in and a pasted
         # address, for a school that refuses the device code (D31 (a), 28 Nov 2026).
@@ -350,7 +364,11 @@ def build_parser() -> argparse.ArgumentParser:
     x = sub.add_parser("add-mailbox", help="add a mailbox to read")
     x.add_argument("name")
     x.add_argument("provider", choices=C.PROVIDERS)
-    x = sub.add_parser("login", help="sign in a mailbox (or 'ha'), in your own terminal")
+    x = sub.add_parser("add-calendar", help="add a read-only Outlook calendar source")
+    x.add_argument("name")
+    x = sub.add_parser(
+        "login", help="sign in a mailbox or calendar (or 'ha'), in your own terminal"
+    )
     x.add_argument("mailbox")
     x.add_argument(
         "--no-browser",
@@ -398,7 +416,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {
-    "add-mailbox": cmd_add_mailbox, "login": cmd_login, "subscribe": cmd_subscribe,
+    "add-mailbox": cmd_add_mailbox, "add-calendar": cmd_add_calendar, "login": cmd_login,
+    "subscribe": cmd_subscribe,
     "unsubscribe": cmd_unsubscribe, "list": cmd_list, "allow": cmd_allow, "block": cmd_block,
     "poll": cmd_poll, "read": cmd_read, "review": cmd_review, "status": cmd_status,
     "serve-read": cmd_serve_read, "serve-register": cmd_serve_register,
