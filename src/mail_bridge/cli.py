@@ -365,16 +365,46 @@ def cmd_login(a, now):
 _REF = re.compile(r"^[0-9a-f]{6}$")
 
 
+_SERVE_READ_REFUSAL = "mail-bridge over SSH runs only 'read <ref>' or 'events [--days N] [--json]'"
+_SERVE_DAYS = re.compile(r"^[1-9][0-9]?$")
+
+
+def _serve_events_args(words: list[str]) -> argparse.Namespace | None:
+    """`events`, `--days N` (1 to 60, once) and `--json` (once), in any order; None otherwise."""
+    from .events import DEFAULT_DAYS, MAX_DAYS
+
+    days, as_json, rest = DEFAULT_DAYS, False, words[1:]
+    seen: set[str] = set()
+    while rest:
+        flag = rest.pop(0)
+        if flag in seen:
+            return None
+        seen.add(flag)
+        if flag == "--json":
+            as_json = True
+        elif flag == "--days" and rest and _SERVE_DAYS.match(rest[0]):
+            days = int(rest.pop(0))
+            if days > MAX_DAYS:
+                return None
+        else:
+            return None
+    return argparse.Namespace(days=days, json=as_json)
+
+
 def cmd_serve_read(a, now):
-    """The SSH forced command (D24 (a)): sessions at home may run `read <ref>`, nothing else."""
+    """The SSH forced command (D24 (a), D52 (a)): `read <ref>` and `events`, nothing else."""
     try:
         words = shlex.split(os.environ.get("SSH_ORIGINAL_COMMAND", ""))
     except ValueError:
         words = []
-    if len(words) != 2 or words[0] != "read" or not _REF.match(words[1]):
-        print("mail-bridge over SSH runs only 'read <ref>'", file=sys.stderr)
-        return 2
-    return cmd_read(argparse.Namespace(ref=words[1]), now)
+    if len(words) == 2 and words[0] == "read" and _REF.match(words[1]):
+        return cmd_read(argparse.Namespace(ref=words[1]), now)
+    if words and words[0] == "events":
+        ns = _serve_events_args(words)
+        if ns is not None:
+            return cmd_events(ns, now)
+    print(_SERVE_READ_REFUSAL, file=sys.stderr)
+    return 2
 
 
 _REGISTER = ("subscribe", "unsubscribe", "list")

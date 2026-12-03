@@ -67,6 +67,13 @@ Where these differ from the sections below, these win.
   only `Calendars.Read`; the mail grant never requests it. It holds no create, edit or delete
   call. It prints the coming events (title, start, end, all-day, calendar name) and sends an
   `fyi` to registered sessions when an event is added, changed or removed.
+- **D52 (a) (3 Dec 2026):** the read key's `serve-read` also allows `events` (widening D24 (a)'s
+  read key, which ran only `read <ref>`): exactly `events`, `events --days N` and `events --json`,
+  in any order, N a whole number from 1 to 60. Anything else is refused with exit 2. `read <ref>`
+  is unchanged. `calendars` is not allowed over SSH.
+- **Q51 (3 Dec 2026):** the calendar is on the same personal Microsoft account the `outlook`
+  mailbox reads, so the one app registration serves both grants (the calendar's is its own
+  sign-in, asking only for `Calendars.Read`).
 - **D41 (b) (28 Nov 2026):** keep the school mailbox: most school mail reaches the personal
   mailbox already, but some specific mail goes only to the school one.
 - **D32 (a) (28 Nov 2026):** the school then asked for its admins' approval of the unverified app;
@@ -290,7 +297,8 @@ lists each mailbox and when it last read.
 - The bus token is never read by the bridge: it sends through the bus's own client, whose config
   (one token per machine, written by the home server's maintainers' script) sits in the service
   user's home, on the same unbacked volume.
-- The read key (D24 (a)) can run only `read <ref>`: no shell, no forwarding, no terminal.
+- The read key (D24 (a), D52 (a)) can run only `read <ref>` and `events [--days N] [--json]`: no
+  shell, no forwarding, no terminal.
 - A client id is not a secret; it still lives in local config rather than the repo, since it
   identifies the owner's app registration.
 

@@ -159,15 +159,16 @@ A mailbox's first run reads nothing old: it starts from that moment.
 ## 7. The read key for sessions at home
 
 Sessions on the home desktop fetch a matched mail's text with `mail-bridge read <ref>` over SSH,
-through a key that can run nothing else (D24 (a), 27 Nov 2026). On the desktop:
+through a key that can run nothing else (D24 (a), 27 Nov 2026). Since D52 (a) (3 Dec 2026) the same
+key also runs `events` (see below). On the desktop:
 
 ```bash
 ssh-keygen -t ed25519 -N "" -C mail-bridge-read -f ~/.ssh/mail-bridge-read
 ```
 
 - `-t ed25519`: a small modern key. `-N ""`: no passphrase, so a session can use it unattended;
-  what limits it is the line below, which lets it run only `read <ref>`, with no shell, no
-  forwarding and no terminal.
+  what limits it is the line below, which lets it run only `read <ref>` and `events`, with no
+  shell, no forwarding and no terminal.
 - `-f`: its own file, so it is never offered for anything else.
 
 Then put its public half on the container, behind the fixed command:
@@ -200,6 +201,11 @@ s=$(ssh-keyscan -t ed25519 <ct-ip> 2>/dev/null | grep -v '^#' | awk '{print $2, 
 A session then runs `ssh mail-bridge-read read 7f3a9c`. Anything else is refused: checked on 28 Nov
 2026 with `status`, a bad ref and no command (each refused, exit 2), and a port forward (refused as
 "administratively prohibited").
+
+The same key also runs `events` (D52 (a)): `ssh mail-bridge-read events --json --days 7` prints the
+coming calendar events (section 9 sets the calendar up). Only `events`, `events --days N` (1 to 60)
+and `events --json` are allowed, in any order; every other form is refused with exit 2. No change
+to the key or its `authorized_keys` line is needed: the limit lives in `serve-read`.
 
 ### The register key
 
