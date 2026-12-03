@@ -62,6 +62,11 @@ Where these differ from the sections below, these win.
   Any holder of the key can name any bus address; the admin `fyi` is the check on that.
 - **Subdomains (1 Dec 2026):** an `@domain` sender entry also covers its subdomains, after a
   utility's mail came from a subdomain of the domain listed; never a lookalike domain.
+- **D50 (a) (3 Dec 2026):** the bridge also reads the owner's Outlook calendar, read-only, on a
+  peer session's request, widening the brief beyond mail. It uses its own grant that requests
+  only `Calendars.Read`; the mail grant never requests it. It holds no create, edit or delete
+  call. It prints the coming events (title, start, end, all-day, calendar name) and sends an
+  `fyi` to registered sessions when an event is added, changed or removed.
 - **D41 (b) (28 Nov 2026):** keep the school mailbox: most school mail reaches the personal
   mailbox already, but some specific mail goes only to the school one.
 - **D32 (a) (28 Nov 2026):** the school then asked for its admins' approval of the unverified app;
