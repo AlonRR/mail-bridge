@@ -5,6 +5,19 @@ from datetime import datetime
 
 
 @dataclass(frozen=True)
+class Event:
+    """One calendar event as the reader hands it over. The title is untrusted text."""
+
+    id: str  # Graph's id for this occurrence: internal, never printed
+    title: str
+    start: datetime  # timezone-aware
+    end: datetime
+    all_day: bool
+    calendar: str  # the calendar's name
+    modified: datetime  # lastModifiedDateTime: internal, for the change signal
+
+
+@dataclass(frozen=True)
 class Mail:
     mailbox: str  # the local mailbox name from subscriptions.toml
     provider_id: str  # the provider's own id (Graph immutable id, Gmail message id)

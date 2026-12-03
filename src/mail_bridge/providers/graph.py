@@ -20,22 +20,32 @@ def _parse_time(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone(UTC)
 
 
-class GraphReader:
-    def __init__(self, mailbox: str, auth: Callable[[], str], session=None):
-        self.mailbox = mailbox
+class GraphGet:
+    """The one way the bridge talks to Graph: a GET to graph.microsoft.com, nothing else."""
+
+    prefer = PREFER
+
+    def __init__(self, name: str, auth: Callable[[], str], session=None):
+        self.name = name
         self.auth = auth
         self.session = session or requests.Session()
-        self._skip_folders: set[str] | None = None
 
     def _get(self, url: str, params: dict | None = None) -> dict:
         if not url.startswith(GRAPH + "/"):
             raise RuntimeError("refusing a Graph link to another host")
-        headers = {"Authorization": f"Bearer {self.auth()}", "Prefer": PREFER}
+        headers = {"Authorization": f"Bearer {self.auth()}", "Prefer": self.prefer}
         r = self.session.get(url, params=params, headers=headers, timeout=TIMEOUT)
         if r.status_code == 401:
-            raise AuthExpired(self.mailbox)
+            raise AuthExpired(self.name)
         r.raise_for_status()
         return r.json()
+
+
+class GraphReader(GraphGet):
+    def __init__(self, mailbox: str, auth: Callable[[], str], session=None):
+        super().__init__(mailbox, auth, session)
+        self.mailbox = mailbox
+        self._skip_folders: set[str] | None = None
 
     def _mail(self, m: dict) -> Mail:
         ea = (m.get("from") or {}).get("emailAddress") or {}

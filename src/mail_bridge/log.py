@@ -8,6 +8,7 @@ from pathlib import Path
 ALLOWED = {
     "event", "time", "mailbox", "count", "matches", "queued", "held", "sent", "failed",
     "ref", "bus_id", "channel", "error", "registration", "duration_s", "kind", "reason",
+    "sources", "days", "calendar", "added", "changed", "removed",  # calendar counts, never a title
 }  # fmt: skip
 
 

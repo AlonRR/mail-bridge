@@ -55,6 +55,15 @@ def make_reader(cfg: C.Config, mb: C.MailboxConf):
     return GmailReader(mb.name, auth.gmail_auth(mb.name), account=auth.account_of(mb.name))
 
 
+def make_calendar_reader(cfg: C.Config, cal: C.CalendarConf):
+    from . import auth
+    from .providers.graph_calendar import GraphCalendarReader
+
+    return GraphCalendarReader(
+        cal.name, auth.graph_auth(cal.name, cfg.graph_client_id, calendar=True), cfg.timezone
+    )
+
+
 def _cfg() -> C.Config:
     return C.load_config(paths.subscriptions(), paths.settings())
 
@@ -78,6 +87,63 @@ def cmd_add_calendar(a, now):
     C.add_calendar(paths.subscriptions(), a.name)
     print(f"Added calendar {a.name} (read-only, its own sign-in). Next: mail-bridge login {a.name}")
     return 0
+
+
+def _read_each(cfg: C.Config, log, what: str, fn) -> tuple[list, int]:
+    """fn(reader) for each calendar source: (results, number of sources that failed)."""
+    from .poll import AuthExpired
+
+    got, failed = [], 0
+    for cal in cfg.calendars:
+        try:
+            got.append((cal.name, fn(make_calendar_reader(cfg, cal))))
+        except AuthExpired:
+            failed += 1
+            print(f"{cal.name}: sign-in expired; sign in again with: mail-bridge login "
+                  f"{cal.name}", file=sys.stderr)  # fmt: skip
+        except Exception as e:
+            failed += 1
+            print(f"{cal.name}: not read ({type(e).__name__})", file=sys.stderr)
+    log.write(what, sources=len(cfg.calendars), failed=failed)
+    return got, failed
+
+
+def cmd_events(a, now):
+    """The coming events of every calendar source, sorted by start (D50 (a))."""
+    from . import events as E
+
+    cfg = _cfg()
+    if not cfg.calendars:
+        print("no calendar is set up; add one with add-calendar", file=sys.stderr)
+        return 2
+    log = EventLog(paths.log_file(), clock=lambda: now)
+    got, failed = _read_each(
+        cfg, log, "events", lambda r: r.fetch(now, now + timedelta(days=a.days))
+    )
+    events = E.in_order([e for _, found in got for e in found])
+    log.write("events_read", count=len(events), days=a.days)
+    if a.json:
+        print(json.dumps([E.as_object(e, cfg.timezone) for e in events], ensure_ascii=False))
+    else:
+        for e in events:
+            print(E.as_line(e, cfg.timezone))
+    return 1 if failed else 0
+
+
+def cmd_calendars(a, now):
+    """The names of the calendars Graph shows, the first check after a sign-in."""
+    from .events import clean_title
+
+    cfg = _cfg()
+    if not cfg.calendars:
+        print("no calendar is set up; add one with add-calendar", file=sys.stderr)
+        return 2
+    log = EventLog(paths.log_file(), clock=lambda: now)
+    got, failed = _read_each(cfg, log, "calendars", lambda r: r.calendars())
+    for source, cals in got:
+        for c in cals:
+            print(f"{source}: {clean_title(c.name)}")
+    return 1 if failed else 0
 
 
 def cmd_subscribe(a, now):
@@ -358,6 +424,14 @@ def cmd_serve_register(a, now):
     return 0
 
 
+def _days(text: str) -> int:
+    from .events import MAX_DAYS
+
+    if not text.isdecimal() or not 1 <= int(text) <= MAX_DAYS:
+        raise argparse.ArgumentTypeError(f"days is a whole number from 1 to {MAX_DAYS}")
+    return int(text)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="mail-bridge", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -366,6 +440,10 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("provider", choices=C.PROVIDERS)
     x = sub.add_parser("add-calendar", help="add a read-only Outlook calendar source")
     x.add_argument("name")
+    x = sub.add_parser("events", help="the coming calendar events, sorted by start")
+    x.add_argument("--days", type=_days, default=14, help="how many days ahead (1 to 60)")
+    x.add_argument("--json", action="store_true", help="a JSON list of the events")
+    sub.add_parser("calendars", help="the names of the calendars Graph shows, to check a sign-in")
     x = sub.add_parser(
         "login", help="sign in a mailbox or calendar (or 'ha'), in your own terminal"
     )
@@ -416,7 +494,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {
-    "add-mailbox": cmd_add_mailbox, "add-calendar": cmd_add_calendar, "login": cmd_login,
+    "add-mailbox": cmd_add_mailbox, "add-calendar": cmd_add_calendar, "events": cmd_events,
+    "calendars": cmd_calendars, "login": cmd_login,
     "subscribe": cmd_subscribe,
     "unsubscribe": cmd_unsubscribe, "list": cmd_list, "allow": cmd_allow, "block": cmd_block,
     "poll": cmd_poll, "read": cmd_read, "review": cmd_review, "status": cmd_status,

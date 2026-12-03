@@ -22,9 +22,10 @@ def sender_address(raw: str) -> str:
     return addr if _ADDR.match(addr) else ""
 
 
-def clean_subject(raw: str, limit: int = SUBJECT_MAX) -> str:
+def clean_subject(raw: str, limit: int | None = SUBJECT_MAX) -> str:
+    """One line of plain text; cut to `limit` characters, or not at all when limit is None."""
     out = " ".join(_strip_controls(raw or "").split())
-    if len(out) > limit:
+    if limit is not None and len(out) > limit:
         out = out[: limit - 1] + "…"
     return out
 
