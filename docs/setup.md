@@ -252,7 +252,8 @@ ssh mail-bridge-read status                          # must be refused
 ## 9. The calendar (D50 (a), 3 Dec 2026)
 
 The bridge can read the owner's Outlook calendar, read-only, with its own sign-in that asks only for
-`Calendars.Read`. The mail sign-ins are not touched and never get this permission.
+`Calendars.Read`. The mail sign-ins are not touched and never ask for this permission. Consent is
+given to the app, so what keeps them to mail is that the bridge never requests more for them.
 
 1. In the Entra app registration of section 1: **API permissions**, **Add a permission**,
    **Microsoft Graph**, **Delegated permissions**, `Calendars.Read`. Nothing else, and no admin
