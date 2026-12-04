@@ -44,6 +44,13 @@ def _expiry_text(mailbox: str, since: datetime, tz: str, what: str = "mailbox") 
     from zoneinfo import ZoneInfo
 
     when = since.astimezone(ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M")
+    if what == "feed":
+        return (
+            f"The mail bridge has not read feed {mailbox} since {when}: its URL no longer works "
+            "(the export key was revoked or changed).\n"
+            "The owner exports a new URL and writes it again, see docs/setup.md section 9.\n"
+            "Sent by the mail bridge; no reply is read."
+        )
     return (
         f"The mail bridge has not read {what} {mailbox} since {when}: its sign-in expired.\n"
         f"The owner signs in again with: uv run mail-bridge login {mailbox}\n"
@@ -55,10 +62,11 @@ def _queue_expiry(cfg: Config, state: State, mailbox: str, now: datetime,
                   what: str = "mailbox") -> None:  # fmt: skip
     key = f"expiry:{mailbox}:{now.isoformat()}"
     text = _expiry_text(mailbox, now, cfg.timezone, what)
+    what_expired = "feed URL expired" if what == "feed" else "sign-in expired"
     if cfg.admin_address:
-        state.enqueue(key + ":bus", "bus", cfg.admin_address, "mail bridge: sign-in expired", text,
+        state.enqueue(key + ":bus", "bus", cfg.admin_address, f"mail bridge: {what_expired}", text,
                       now=now, mailbox=mailbox)  # fmt: skip
-    state.enqueue(key + ":ha", "ha", "", "Mail bridge: sign-in expired", text.splitlines()[0],
+    state.enqueue(key + ":ha", "ha", "", f"Mail bridge: {what_expired}", text.splitlines()[0],
                   now=now, mailbox=mailbox)  # fmt: skip
 
 

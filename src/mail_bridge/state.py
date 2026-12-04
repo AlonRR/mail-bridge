@@ -6,11 +6,14 @@ marked `sent`; a crash in between sends it again on the next run: at-least-once 
 A sent row keeps its ref and where the mail lives (for `mail-bridge read`), and drops the text.
 """
 
+import json
 import secrets
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+
+from .model import Event
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS outbox (
@@ -44,6 +47,13 @@ CREATE TABLE IF NOT EXISTS cal_event (   -- the calendar change signal: no title
     start TEXT NOT NULL,
     modified TEXT NOT NULL,
     PRIMARY KEY (source, id)
+);
+CREATE TABLE IF NOT EXISTS feed_cache (  -- a feed's last parse, so it is fetched politely (D58)
+    source TEXT PRIMARY KEY,
+    tried_at TEXT NOT NULL,         -- the last fetch attempt, good or bad
+    fetched_at TEXT,                -- the last good fetch
+    events TEXT,                    -- JSON, titles and descriptions included: this file only
+    failed INTEGER NOT NULL DEFAULT 0  -- 1 while the last try has not worked
 );
 CREATE TABLE IF NOT EXISTS sender_seen (
     sub_name TEXT NOT NULL,
@@ -80,6 +90,28 @@ class MailboxState:
     expired_since: str | None
     last_good: str | None
     last_error: str | None
+
+
+@dataclass
+class FeedCache:
+    tried_at: datetime
+    fetched_at: datetime | None
+    events: list[Event] | None  # None until a fetch has worked
+    failed: bool = False  # the last try did not work
+
+
+def _event_json(e: Event) -> dict:
+    return {"id": e.id, "title": e.title, "start": _iso(e.start), "end": _iso(e.end),
+            "all_day": e.all_day, "calendar": e.calendar, "modified": _iso(e.modified),
+            "description": e.description, "categories": list(e.categories),
+            "has_modified": e.has_modified}  # fmt: skip
+
+
+def _event_from(d: dict) -> Event:
+    return Event(d["id"], d["title"], datetime.fromisoformat(d["start"]),
+                 datetime.fromisoformat(d["end"]), d["all_day"], d["calendar"],
+                 datetime.fromisoformat(d["modified"]), d["description"],
+                 tuple(d["categories"]), d["has_modified"])  # fmt: skip
 
 
 def _iso(dt: datetime) -> str:
@@ -211,6 +243,34 @@ class State:
         except BaseException:
             self.db.execute("ROLLBACK")
             raise
+
+    # feeds: the whole last parse, so `events` and the poll fetch a feed no more than every
+    # feed_minutes (D58 (a)). It keeps titles and descriptions: state.db stays on the container.
+    def feed_cache(self, source: str) -> FeedCache | None:
+        r = self.db.execute(
+            "SELECT tried_at, fetched_at, events, failed FROM feed_cache WHERE source=?", (source,)
+        ).fetchone()
+        if not r:
+            return None
+        got = None if r[2] is None else [_event_from(d) for d in json.loads(r[2])]
+        return FeedCache(datetime.fromisoformat(r[0]),
+                         datetime.fromisoformat(r[1]) if r[1] else None, got,
+                         bool(r[3]))  # fmt: skip
+
+    def note_feed_try(self, source: str, now: datetime) -> None:
+        self.db.execute(
+            "INSERT INTO feed_cache (source, tried_at, failed) VALUES (?,?,1)"
+            " ON CONFLICT(source) DO UPDATE SET tried_at=excluded.tried_at, failed=1",
+            (source, _iso(now)),
+        )
+
+    def save_feed(self, source: str, now: datetime, events) -> None:
+        blob = json.dumps([_event_json(e) for e in events], ensure_ascii=False)
+        self.db.execute(
+            "INSERT OR REPLACE INTO feed_cache (source, tried_at, fetched_at, events, failed)"
+            " VALUES (?,?,?,?,0)",
+            (source, _iso(now), _iso(now), blob),
+        )
 
     # senders
     def record_sender(self, sub_name: str, address: str) -> None:

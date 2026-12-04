@@ -15,6 +15,9 @@ class Event:
     all_day: bool
     calendar: str  # the calendar's name
     modified: datetime  # lastModifiedDateTime: internal, for the change signal
+    description: str | None = None  # a feed's DESCRIPTION: untrusted; None for Graph events
+    categories: tuple[str, ...] = ()  # a feed's CATEGORIES (Moodle: the course short name)
+    has_modified: bool = True  # False when `modified` is a fingerprint, not LAST-MODIFIED
 
 
 @dataclass(frozen=True)

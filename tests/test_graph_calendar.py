@@ -126,6 +126,7 @@ CALENDAR_SOURCES = [
     "providers/ical_feed.py",
     "events.py",
     "calendar_poll.py",
+    "feed_cache.py",
 ]
 
 
