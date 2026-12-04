@@ -243,6 +243,21 @@ def test_an_unusable_url_file_is_an_error_that_does_not_echo_it(url_file, conten
     assert s.requests == []
 
 
+def test_only_the_first_line_is_the_url(url_file):
+    # Keys pressed after the paste while the paste command looked stuck (Ctrl-D is no end of
+    # input in a Windows terminal) landed in the file below the URL (4 Dec 2026).
+    url_file.write_text(URL + "\n\n\n\t^D\nx\n", encoding="utf-8")
+    s = Session(Resp(200, ics(DEADLINE)))
+    reader(url_file, s).read_all()
+    assert s.requests == [("GET", URL, 30, True)]
+
+
+def test_a_space_inside_the_url_line_is_still_refused(url_file):
+    url_file.write_text("https://lms.example.edu/a b\n", encoding="utf-8")
+    with pytest.raises(FeedError):
+        reader(url_file, Session(Resp(200, ics(DEADLINE)))).read_all()
+
+
 def test_url_changed_since_looks_at_the_files_modified_time(url_file, tmp_path):
     r = reader(url_file, Session())
     old = datetime.fromtimestamp(1_600_000_000, UTC)

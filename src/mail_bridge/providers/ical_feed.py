@@ -74,9 +74,11 @@ class IcalFeedReader:
 
     def _url(self) -> str:
         try:
-            text = self.url_file.read_text(encoding="utf-8").strip()
+            lines = self.url_file.read_text(encoding="utf-8").strip().splitlines()
         except FileNotFoundError:
             raise NeverSignedIn(self.source) from None
+        # The first line only: keys pressed after a paste can land below it.
+        text = lines[0].strip() if lines else ""
         if not text.startswith(("https://", "http://")) or any(c.isspace() for c in text):
             raise FeedError("BadUrlFile")
         return text

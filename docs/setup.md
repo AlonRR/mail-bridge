@@ -296,15 +296,17 @@ the bridge reads it only to make its request.
    ```
 
 3. Write the URL to its file without it passing through a terminal argument or the shell history.
-   Run this, paste the URL, press Enter, then Ctrl-D (the URL shows on your screen as you paste it,
-   but is in no command line):
+   Run this, paste the URL and press Enter; it ends by itself once it has the line (the URL shows
+   on your screen as you paste it, but is in no command line). Don't press Ctrl-D: in a Windows
+   terminal it is no end of input, and keys pressed while it seemed stuck landed in the file
+   (4 Dec 2026):
 
    ```bash
-   ssh <node> 'pct exec <ctid> -- sh -c "umask 077 && cat > /root/feed.new && install -o mail-bridge -g mail-bridge -m 600 /root/feed.new /var/lib/mail-bridge/.local/state/mail-bridge/feeds/moodle.url && rm /root/feed.new"'
+   ssh <node> 'pct exec <ctid> -- sh -c "umask 077 && head -n 1 > /root/feed.new && install -o mail-bridge -g mail-bridge -m 600 /root/feed.new /var/lib/mail-bridge/.local/state/mail-bridge/feeds/moodle.url && rm /root/feed.new"'
    ```
 
    (Same method as section 4. The folder must exist and belong to the service user, which
-   `add-feed` takes care of; run it first. A trailing newline in the file is fine. To renew the URL
+   `add-feed` takes care of; run it first. Only the file's first line is read. To renew the URL
    later, run the same line again: the bridge notices the newer file and reads at once.)
 4. Check:
 
