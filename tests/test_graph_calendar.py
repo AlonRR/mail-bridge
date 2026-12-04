@@ -123,6 +123,7 @@ SRC = Path(__file__).parent.parent / "src" / "mail_bridge"
 CALENDAR_SOURCES = [
     "providers/graph_calendar.py",
     "providers/graph.py",
+    "providers/ical_feed.py",
     "events.py",
     "calendar_poll.py",
 ]
