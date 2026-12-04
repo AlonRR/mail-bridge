@@ -65,8 +65,17 @@ def test_seen_domains(tmp_path):
     assert s.seen_domains("other") == set()
 
 
-def test_new_ref_is_unique_hex(tmp_path):
+def test_new_ref_is_six_hex(tmp_path):
     s = State(tmp_path / "state.db")
-    refs = {s.new_ref() for _ in range(200)}
-    assert len(refs) == 200
-    assert all(len(r) == 6 and int(r, 16) >= 0 for r in refs)
+    assert all(len(r) == 6 and int(r, 16) >= 0 for r in (s.new_ref() for _ in range(200)))
+
+
+def test_new_ref_skips_a_ref_already_used(tmp_path, monkeypatch):
+    # Unique against the outbox, not across unqueued draws: 200 free draws from 16.7 million
+    # collide about once in 800 runs, which is what made the old set-size test fail once
+    # (4 Dec 2026).
+    s = State(tmp_path / "state.db")
+    s.enqueue("k1", "bus", "machine/a", "subj", "body", now=T, ref="aaaaaa")
+    draws = iter(["aaaaaa", "aaaaaa", "bbbbbb"])
+    monkeypatch.setattr("mail_bridge.state.secrets.token_hex", lambda n: next(draws))
+    assert s.new_ref() == "bbbbbb"
