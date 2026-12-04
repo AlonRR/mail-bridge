@@ -64,6 +64,21 @@ def make_calendar_reader(cfg: C.Config, cal: C.CalendarConf):
     )
 
 
+def feed_session():
+    """The HTTP session a feed is read with; None means the reader makes its own. Tests fake it."""
+    return None
+
+
+def make_feed_reader(cfg: C.Config, feed: C.FeedConf, state: State, now: datetime,
+                     stale_ok: bool = False):  # fmt: skip
+    from .feed_cache import CachedFeed
+    from .providers.ical_feed import IcalFeedReader
+
+    reader = IcalFeedReader(feed.name, paths.feed_url_file(feed.name), cfg.timezone,
+                            session=feed_session())  # fmt: skip
+    return CachedFeed(feed.name, reader, state, cfg.feed_minutes, now, stale_ok)
+
+
 def _cfg() -> C.Config:
     return C.load_config(paths.subscriptions(), paths.settings())
 
@@ -101,8 +116,25 @@ def cmd_add_feed(a, now):
     return 0
 
 
-def _read_each(cfg: C.Config, log, what: str, fn) -> tuple[list, int]:
-    """fn(reader) for each calendar source: (results, number of sources that failed)."""
+def _say_feed_failure(name: str, e: Exception) -> None:
+    """One line on stderr. Never the exception's own text: it may quote the feed's URL."""
+    from .poll import AuthExpired, NeverSignedIn
+    from .providers.ical_feed import FeedWait
+
+    if isinstance(e, NeverSignedIn):
+        msg = "not set up yet: write its URL file (docs/setup.md section 9)"
+    elif isinstance(e, AuthExpired):
+        msg = "its URL no longer works: export a new one and write it again (docs/setup.md)"
+    elif isinstance(e, FeedWait):
+        msg = "not read: the last try failed, and it is too soon to try again"
+    else:
+        msg = f"not read ({getattr(e, 'kind', type(e).__name__)})"
+    print(f"{name}: {msg}", file=sys.stderr)
+
+
+def _read_each(cfg: C.Config, log, what: str, fn, feed_fn=None) -> tuple[list, int]:
+    """fn(reader) for each calendar source, feed_fn(feed) for each feed (when given):
+    (results, number of sources that failed)."""
     from .poll import AuthExpired
 
     got, failed = [], 0
@@ -116,21 +148,33 @@ def _read_each(cfg: C.Config, log, what: str, fn) -> tuple[list, int]:
         except Exception as e:
             failed += 1
             print(f"{cal.name}: not read ({type(e).__name__})", file=sys.stderr)
-    log.write(what, sources=len(cfg.calendars), failed=failed)
+    for feed in cfg.feeds if feed_fn else []:
+        try:
+            got.append((feed.name, feed_fn(feed)))
+        except Exception as e:
+            failed += 1
+            _say_feed_failure(feed.name, e)
+    log.write(what, sources=len(cfg.calendars) + (len(cfg.feeds) if feed_fn else 0), failed=failed)
     return got, failed
 
 
 def cmd_events(a, now):
-    """The coming events of every calendar source, sorted by start (D50 (a))."""
+    """The coming events of every calendar source and feed, sorted by start (D50 (a), D58 (a))."""
     from . import events as E
 
     cfg = _cfg()
-    if not cfg.calendars:
-        print("no calendar is set up; add one with add-calendar", file=sys.stderr)
+    if not cfg.calendars and not cfg.feeds:
+        print("no calendar is set up; add one with add-calendar or add-feed", file=sys.stderr)
         return 2
     log = EventLog(paths.log_file(), clock=lambda: now)
+    state, caches = State(paths.state_db()), {}
+
+    def feed_events(feed):
+        caches[feed.name] = make_feed_reader(cfg, feed, state, now, stale_ok=True)
+        return caches[feed.name].fetch(now, now + timedelta(days=a.days))
+
     got, failed = _read_each(
-        cfg, log, "events", lambda r: r.fetch(now, now + timedelta(days=a.days))
+        cfg, log, "events", lambda r: r.fetch(now, now + timedelta(days=a.days)), feed_events
     )
     events = E.in_order([e for _, found in got for e in found])
     log.write("events_read", count=len(events), days=a.days)
@@ -139,22 +183,35 @@ def cmd_events(a, now):
     else:
         for e in events:
             print(E.as_line(e, cfg.timezone))
+        _say_fetched(caches, cfg.timezone)
+    state.close()
     return 1 if failed else 0
 
 
+def _say_fetched(caches: dict, tz: str) -> None:
+    from zoneinfo import ZoneInfo
+
+    for name, cached in caches.items():
+        if cached.fetched_at:
+            when = cached.fetched_at.astimezone(ZoneInfo(tz)).strftime("%Y-%m-%d %H:%M")
+            print(f"{name}: fetched {when}", file=sys.stderr)
+
+
 def cmd_calendars(a, now):
-    """The names of the calendars Graph shows, the first check after a sign-in."""
+    """The names of the calendars Graph shows, the first check after a sign-in; feeds by name."""
     from .events import clean_title
 
     cfg = _cfg()
-    if not cfg.calendars:
-        print("no calendar is set up; add one with add-calendar", file=sys.stderr)
+    if not cfg.calendars and not cfg.feeds:
+        print("no calendar is set up; add one with add-calendar or add-feed", file=sys.stderr)
         return 2
     log = EventLog(paths.log_file(), clock=lambda: now)
     got, failed = _read_each(cfg, log, "calendars", lambda r: r.calendars())
     for source, cals in got:
         for c in cals:
             print(f"{source}: {clean_title(c.name)}")
+    for f in cfg.feeds:  # no request: a feed is one calendar, and asking would cost a fetch
+        print(f"{f.name}: (feed)")
     return 1 if failed else 0
 
 
@@ -254,6 +311,8 @@ def cmd_poll(a, now):
                 readers[cal.name] = make_calendar_reader(cfg, cal)
             except Exception as e:
                 log.write("read_error", calendar=cal.name, error=type(e).__name__)
+        for f in cfg.feeds:
+            readers[f.name] = make_feed_reader(cfg, f, state, now)
         result = run_poll(cfg, state, readers, make_bus(cfg), make_notifier(cfg), log, now=now)
         state.close()
         print(" ".join(f"{k}={v}" for k, v in result.items()))
@@ -329,13 +388,14 @@ def cmd_status(a, now):
         err = f", last error {s.last_error}" if s.last_error else ""
         print(f"  {m.name} ({m.provider}): {s.status}{extra}, last good read {s.last_good or '-'}"
               f"{err}")  # fmt: skip
-    if cfg.calendars:
+    if cfg.calendars or cfg.feeds:
         print("Calendars:")
-        for c in cfg.calendars:
+        for c in [*cfg.calendars, *cfg.feeds]:
             s = state.mailbox(c.name)
             extra = f", since {s.expired_since}" if s.status == "expired" else ""
             err = f", last error {s.last_error}" if s.last_error else ""
-            print(f"  {c.name}: {s.status}{extra}, last good read {s.last_good or '-'}{err}")
+            kind = " (feed)" if isinstance(c, C.FeedConf) else ""
+            print(f"  {c.name}{kind}: {s.status}{extra}, last good read {s.last_good or '-'}{err}")
     q = state.queued()
     word = "held for quiet hours" if in_quiet_hours(now, cfg.timezone) else "waiting to send"
     print(f"Outbox: {len(q)} {word}")
