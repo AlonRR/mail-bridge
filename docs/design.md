@@ -40,6 +40,9 @@ Where these differ from the sections below, these win.
   "25 y", done by the desktop's admin session under its A433).
 - **D22 (a) (27 Nov 2026):** a new unprivileged container on the home server's SSD (`local-lvm`),
   built by the home server's maintainers. Not beside the bus broker, whose disk is the spinning pool.
+  Since 4 Dec 2026 the service user's state volume (grants, feed URL, state.db) is on the encrypted
+  spinning pool instead, still out of backups. The SSD volume has no encryption, and that pool never
+  spins down, so night polls wake nothing new (the home server's maintainers, their D88 (a)).
 - **D23 (a) (27 Nov 2026):** sign-in grants are owner-only files (mode 600 in a 700 folder) of a
   dedicated service user, on a volume left out of the container's backups. A lost container means
   signing in again; no copy of a mail grant sits in a backup.
