@@ -89,6 +89,18 @@ def cmd_add_calendar(a, now):
     return 0
 
 
+def cmd_add_feed(a, now):
+    C.add_feed(paths.subscriptions(), a.name)
+    folder = paths.feeds_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(folder, 0o700)
+    where = paths.feed_url_file(a.name)
+    print(f"Added feed {a.name} (read-only). Next: write its URL, from your own terminal, to "
+          f"{where} (owner-only, mode 600); see docs/setup.md section 9.")  # fmt: skip
+    return 0
+
+
 def _read_each(cfg: C.Config, log, what: str, fn) -> tuple[list, int]:
     """fn(reader) for each calendar source: (results, number of sources that failed)."""
     from .poll import AuthExpired
@@ -166,10 +178,12 @@ def cmd_list(a, now):
     print("Mailboxes:")
     for m in cfg.mailboxes:
         print(f"  {m.name} ({m.provider})")
-    if cfg.calendars:
+    if cfg.calendars or cfg.feeds:
         print("Calendars:")
         for c in cfg.calendars:
             print(f"  {c.name}")
+        for f in cfg.feeds:
+            print(f"  {f.name} (feed)")
     print("Registrations:")
     for s in cfg.subscriptions:
         print(f"  {s.name}  ->  {s.address}")
@@ -494,6 +508,8 @@ def build_parser() -> argparse.ArgumentParser:
     x.add_argument("provider", choices=C.PROVIDERS)
     x = sub.add_parser("add-calendar", help="add a read-only Outlook calendar source")
     x.add_argument("name")
+    x = sub.add_parser("add-feed", help="add a read-only iCal feed source (its URL is a secret)")
+    x.add_argument("name")
     x = sub.add_parser("events", help="the coming calendar events, sorted by start")
     x.add_argument("--days", type=_days, default=14, help="how many days ahead (1 to 60)")
     x.add_argument("--json", action="store_true", help="a JSON list of the events")
@@ -549,7 +565,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {
-    "add-mailbox": cmd_add_mailbox, "add-calendar": cmd_add_calendar, "events": cmd_events,
+    "add-mailbox": cmd_add_mailbox, "add-calendar": cmd_add_calendar, "add-feed": cmd_add_feed,
+    "events": cmd_events,
     "calendars": cmd_calendars, "login": cmd_login,
     "subscribe": cmd_subscribe,
     "unsubscribe": cmd_unsubscribe, "list": cmd_list, "allow": cmd_allow, "block": cmd_block,

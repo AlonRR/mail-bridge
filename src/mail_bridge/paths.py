@@ -60,3 +60,12 @@ def accounts() -> Path:
 
 def secrets_dir() -> Path:
     return home() / "grants"
+
+
+def feeds_dir() -> Path:
+    return home() / "feeds"
+
+
+def feed_url_file(name: str) -> Path:
+    """The owner-only file holding a feed's URL, which carries its access key (D58 (a))."""
+    return feeds_dir() / f"{name}.url"

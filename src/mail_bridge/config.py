@@ -60,11 +60,20 @@ class CalendarConf:
 
 
 @dataclass
+class FeedConf:
+    """A read-only iCal feed source (D58 (a)). Its URL is a secret, in its own owner-only file."""
+
+    name: str
+
+
+@dataclass
 class Config:
     mailboxes: list[MailboxConf]
     subscriptions: list[Subscription]
     calendars: list[CalendarConf] = field(default_factory=list)
+    feeds: list[FeedConf] = field(default_factory=list)
     calendar_days: int = 14
+    feed_minutes: int = 30  # the least time between two fetches of one feed
     from_address: str = ""
     admin_address: str = ""
     shared_domains: set[str] = field(default_factory=lambda: set(SHARED_DOMAINS))
@@ -145,10 +154,21 @@ def _parse_all(data: dict):
         if not _MAILBOX.match(c.get("name", "")):
             raise ConfigError(f"bad calendar entry: name {c.get('name')!r}")
         cals.append(CalendarConf(name=c["name"]))
+    feeds = []
+    for f in data.get("feed_source", []):
+        if not _MAILBOX.match(f.get("name", "")):
+            raise ConfigError(f"bad feed entry: name {f.get('name')!r}")
+        feeds.append(FeedConf(name=f["name"]))
     names = {m.name for m in mbs}
     cal_names = {c.name for c in cals}
-    if len(names) != len(mbs) or len(cal_names) != len(cals) or names & cal_names:
-        raise ConfigError("mailbox and calendar names must be unique (each has its own grant)")
+    feed_names = {f.name for f in feeds}
+    every = len(names) + len(cal_names) + len(feed_names)
+    if len(names | cal_names | feed_names) != every or any(
+        len(group) != n for group, n in ((names, len(mbs)), (cal_names, len(cals)),
+                                         (feed_names, len(feeds)))
+    ):  # fmt: skip
+        raise ConfigError("mailbox, calendar and feed names must be unique across all three")
+    cal_names |= feed_names  # a registration's `calendar` may name a feed as well
     subs = []
     for s in data.get("subscription", []):
         subs.append(
@@ -172,21 +192,25 @@ def _parse_all(data: dict):
     if len({s.name for s in subs}) != len(subs):
         raise ConfigError("registration names must be unique")
     blocked_all = [_sender(b) for b in data.get("blocked", [])]
-    return mbs, subs, blocked_all, cals
+    return mbs, subs, blocked_all, cals, feeds
 
 
 def load_config(subs_path: Path, local_path: Path | None) -> Config:
-    mbs, subs, blocked_all, cals = _parse_all(_read(subs_path))
+    mbs, subs, blocked_all, cals, feeds = _parse_all(_read(subs_path))
     for s in subs:
         s.blocked = sorted(set(s.blocked) | set(blocked_all))
     local = _read(local_path)
     bus, ha, mail, graph, cal = (
         local.get(k, {}) for k in ("bus", "ha", "mail", "graph", "calendar")
     )
-    cfg = Config(mailboxes=mbs, subscriptions=subs, blocked_all=blocked_all, calendars=cals)
+    cfg = Config(mailboxes=mbs, subscriptions=subs, blocked_all=blocked_all, calendars=cals,
+                 feeds=feeds)  # fmt: skip
     cfg.calendar_days = int(cal.get("days", cfg.calendar_days))
     if cfg.calendar_days < 1:
         raise ConfigError("[calendar] days is 1 or more")
+    cfg.feed_minutes = int(cal.get("feed_minutes", cfg.feed_minutes))
+    if cfg.feed_minutes < 1:
+        raise ConfigError("[calendar] feed_minutes is 1 or more")
     cfg.from_address = bus.get("from", cfg.from_address)
     cfg.admin_address = bus.get("admin", cfg.admin_address)
     cfg.bus_exe = bus.get("exe", cfg.bus_exe)
@@ -239,6 +263,7 @@ def add_subscription(
             entry["calendar"] = calendar
         names = {m.get("name") for m in data.get("mailbox", [])}
         cal_names = {c.get("name") for c in data.get("calendar_source", [])}
+        cal_names |= {f.get("name") for f in data.get("feed_source", [])}
         sub = _validate(Subscription(known=[], blocked=[], **entry), names, cal_names)
         entry.update(keywords=sub.keywords, senders=sub.senders)
         if calendar:  # a calendar registration is stored without the mail-only fields
@@ -255,6 +280,16 @@ def add_calendar(path: Path, name: str) -> None:
         if any(c.get("name") == name for c in cals):
             raise ConfigError(f"a calendar named {name!r} already exists")
         cals.append({"name": name})
+
+    _mutate(path, fn)
+
+
+def add_feed(path: Path, name: str) -> None:
+    def fn(data):
+        feeds = data.setdefault("feed_source", [])
+        if any(f.get("name") == name for f in feeds):
+            raise ConfigError(f"a feed named {name!r} already exists")
+        feeds.append({"name": name})
 
     _mutate(path, fn)
 
