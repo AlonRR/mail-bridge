@@ -419,8 +419,14 @@ defences, in order:
   a second SSH key fixed to `serve-register` (D47 (a), D48 (a)); the owner's admin session is told.
 - 3 Dec 2026: the read-only calendar reader (D50 (a)) is built test-first on the branch `calendar`:
   a calendar source with its own `Calendars.Read` grant, `events` and `calendars`, the change
-  signal and `subscribe --calendar`, and the read key's `events` (D52 (a)). Not yet deployed:
-  the Entra permission, `add-calendar` and `login` are the owner's steps (`docs/setup.md`, 9).
+  signal and `subscribe --calendar`, and the read key's `events` (D52 (a)). Merged and deployed
+  the same day. A source added before its first login was taken for an expired one and sent a
+  false alert, which was fixed by having it wait quietly.
+- 4 Dec 2026: the owner added `Calendars.Read` and signed in. The live read works: 13 calendars
+  are listed, `events --days 14` returns events in local time (Graph accepts the IANA zone in
+  `Prefer: outlook.timezone`), and `ssh mail-bridge-read events --json` works while `--days 61` is
+  refused. A subscribed Moodle feed did not show yet: no events in the submissions calendars in
+  60 days.
 
 ## Build plan (after approval)
 
