@@ -280,6 +280,49 @@ given to the app, so what keeps them to mail is that the bridge never requests m
    ahead each poll looks (optional).
 5. Sessions at home read the events over the read key: `ssh mail-bridge-read events --json`.
 
+### The Moodle feed (D58 (a), 4 Dec 2026)
+
+The bridge can also read the Moodle calendar itself, as an iCal feed, read-only. The feed's URL holds
+an access key: whoever has it can read the calendar. It is written to an owner-only file by you, and
+the bridge reads it only to make its request.
+
+1. In Moodle: **Calendar**, **Import or export calendars**, **Export calendar**, choose **All
+   events** (and the time span you want), then **Get calendar URL**. Copy the URL; do not send it
+   to anyone, and do not put it in a chat or a file in git.
+2. On the container, add the source (this also makes the owner-only `feeds` folder):
+
+   ```bash
+   CT mail-bridge add-feed moodle
+   ```
+
+3. Write the URL to its file without it passing through a terminal argument or the shell history.
+   Run this, paste the URL, press Enter, then Ctrl-D (the URL shows on your screen as you paste it,
+   but is in no command line):
+
+   ```bash
+   ssh <node> 'pct exec <ctid> -- sh -c "umask 077 && cat > /root/feed.new && install -o mail-bridge -g mail-bridge -m 600 /root/feed.new /var/lib/mail-bridge/.local/state/mail-bridge/feeds/moodle.url && rm /root/feed.new"'
+   ```
+
+   (Same method as section 4. The folder must exist and belong to the service user, which
+   `add-feed` takes care of; run it first. A trailing newline in the file is fine. To renew the URL
+   later, run the same line again: the bridge notices the newer file and reads at once.)
+4. Check:
+
+   ```bash
+   CT mail-bridge calendars     # moodle: (feed)
+   CT mail-bridge events --days 14
+   ```
+
+   `events` prints `moodle: fetched <time>` on stderr: the feed is fetched at most every
+   `[calendar] feed_minutes` (default 30), so the list can be that old.
+5. A session asks for changes with `subscribe --calendar moodle` over the register key, like any
+   calendar. `events --json --full` also gives each event's `uid`, `description`, `categories` and
+   `modified`.
+6. If the key is revoked or Moodle shows a login page instead of the calendar, the bridge sends one
+   admin `fyi` and one phone notice ("feed URL expired"). Export a new URL (step 1) and repeat step 3.
+   A feed with no URL file yet waits quietly and sends no alert. The new dependency `icalendar` is
+   in `uv.lock`, so the next `deploy/push.sh` installs it.
+
 ## When a sign-in expires
 
 The bridge stops reading that mailbox, sends one Home Assistant notification and one bus `fyi` to

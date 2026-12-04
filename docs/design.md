@@ -71,6 +71,11 @@ Where these differ from the sections below, these win.
   read key, which ran only `read <ref>`): exactly `events`, `events --days N` and `events --json`,
   in any order, N a whole number from 1 to 60. Anything else is refused with exit 2. `read <ref>`
   is unchanged. `calendars` is not allowed over SSH.
+- **D58 (a) (4 Dec 2026):** the bridge reads the Moodle calendar feed itself, read-only, as a second
+  kind of calendar source (an iCal URL). Its events join `mail-bridge events` and the calendar
+  change signal beside the Outlook calendar. (b) A separate job that copies filtered Moodle events
+  into Outlook was chosen too, but is a separate repo and comes later; filtering rules are still to
+  be set by the owner.
 - **Q51 (3 Dec 2026):** the calendar is on the same personal Microsoft account the `outlook`
   mailbox reads, so the one app registration serves both grants (the calendar's is its own
   sign-in, asking only for `Calendars.Read`).
@@ -313,7 +318,8 @@ the mailboxes, and holds no create, edit or delete call.
   - Over SSH the read key runs `events` (D52 (a)); `calendars` is for the owner's terminal.
 - **The change signal.** Each poll reads each source over the next `[calendar] days` days (config,
   default 14) and keeps `id`, `start` and `lastModifiedDateTime` per event in `state.db` (the
-  title is not kept). The source's last successful poll is its watermark.
+  title is not kept; a feed's own cache is the exception, see *Moodle feed*). The source's last
+  successful poll is its watermark.
   - The first poll of a source sets the baseline and sends nothing.
   - An id not seen before is **added** only if its modified time is newer than the previous
     successful poll: an old event that merely enters the window as time passes is recorded
@@ -335,6 +341,61 @@ the mailboxes, and holds no create, edit or delete call.
 - **Privacy.** Logs carry counts only (`calendar_read`: events, added, changed, removed), never a
   title or a calendar name; tests use made-up titles.
 
+### Moodle feed (D58 (a), 4 Dec 2026)
+
+A calendar source can also be an iCal feed: a Moodle calendar export URL. It is read-only (one GET,
+no write call), and it takes part in `events`, the change signal and registrations like an Outlook
+source.
+
+- **A source and its secret.** `mail-bridge add-feed <name>` adds a `[[feed_source]]` entry to
+  `subscriptions.toml`; the name is unique across mailboxes, calendars and feeds, and
+  `subscribe --calendar <feed name>` works. The URL carries an `authtoken` query parameter, so it
+  is a secret: it lives only in `feeds/<name>.url` in the data folder (mode 600, in a mode-700
+  folder), a file the owner writes themself over stdin (setup, section 9). The bridge reads it only
+  to make the request, and never prints, logs, echoes or stores it: not in an error, a bus message,
+  `state.db` or the log. A `requests` exception message quotes the URL, so a failure leaves the
+  reader as a `FeedError` holding only the exception's type name, with no chained cause. The bridge
+  does not check the file's mode on read (it checks no other secret's either).
+- **Reading.** One GET, timeout 30 s, body capped at 5 MB, parsed with `icalendar`. Per event:
+  `title` is SUMMARY; `start` and `end` are DTSTART and DTEND (DTSTART alone when DTEND is absent;
+  a date-only start is an all-day event, midnight local time to midnight); `calendar` is the source
+  name; the id is UID plus RECURRENCE-ID when present; `modified` is LAST-MODIFIED, never DTSTAMP
+  (Moodle sets that to the export time, so every event would look changed at every export). With
+  no LAST-MODIFIED a fingerprint of (summary, start, end) stands in. It maps to a moment in
+  1970-2000, so such an event shows as **changed** when it changes, but can never show as **added**
+  (indistinguishable from an old event sliding into the window): a new event without
+  LAST-MODIFIED is recorded silently. A floating time is taken as `mail.timezone`.
+  **RRULE is not expanded**: Moodle exports every deadline as a single event.
+- **Politeness and the cache.** A feed is fetched no more often than `[calendar] feed_minutes`
+  (default 30), a failed try counting as a try (the owner rewriting the URL file lifts the wait).
+  The whole last parse is cached in `state.db`'s `feed_cache` table: titles, descriptions and
+  categories included, on the container only. The poll and `mail-bridge events` both read through
+  the cache (so `events` shows data up to `feed_minutes` old, and in text mode prints
+  `<name>: fetched <local time>` on stderr; after a failed try it still answers from the last good
+  fetch). The window is applied on read, so `events --days 60` is not cut to the poll's 14 days.
+- **The change signal.** The same window, diff and baseline as an Outlook calendar, with one
+  difference: a feed's watermark is the time of its data, not of the poll. Otherwise an event made
+  between a fetch and a later cached poll would never count as new.
+- **Failure.** HTTP 401 or 403, or an HTML page where the calendar should be (a revoked key), is
+  an expiry: one admin `fyi` and one Home Assistant notice, worded for a feed (renew the URL, no
+  `login`). A feed has no login, so it is retried at the `feed_minutes` rate and recovers by itself
+  when the URL works again. 5xx and every other error are ordinary: logged by type name only
+  (`read_error`), the baseline kept. A feed whose URL file does not exist yet is "not set up yet":
+  it waits quietly with no alert (as `NeverSignedIn` does for a calendar).
+- **`mail-bridge events --json --full`** adds four keys to each object (plain `--json` stays the five
+  keys): `uid` (UID plus RECURRENCE-ID for a feed event; the Graph id for an Outlook event),
+  `description` (a feed's DESCRIPTION; null for Outlook, whose bodies are not fetched),
+  `categories` (a list from CATEGORIES, where Moodle puts the course short name; `[]` if absent)
+  and `modified` (LAST-MODIFIED, or null; never DTSTAMP and never the fingerprint). `--full`
+  without `--json` is refused (exit 2). The read key's `serve-read` accepts `--full` (each flag
+  once, any order, only with `--json`). `description`, `categories` and `uid` are untrusted text,
+  stripped of control characters as a title is, and never logged. No `type` key: no Moodle
+  event-type property is known to be documented, so none is guessed.
+- **Privacy and tests.** Logs carry counts only. Tests use a made-up ICS under `example.edu`, a
+  fake transport that records the method of every request (GET only), and a fake transport that
+  raises an exception quoting a fake URL: the fake key must appear in no output and no file of the
+  data folder but the URL file. The static no-write-call scan covers the reader and the cache.
+
 ## Credentials
 
 - **The owner signs in personally**, in their own terminal: `mail-bridge login <mailbox>` on the
@@ -351,7 +412,7 @@ the mailboxes, and holds no create, edit or delete call.
 - The bus token is never read by the bridge: it sends through the bus's own client, whose config
   (one token per machine, written by the home server's maintainers' script) sits in the service
   user's home, on the same unbacked volume.
-- The read key (D24 (a), D52 (a)) can run only `read <ref>` and `events [--days N] [--json]`: no
+- The read key (D24 (a), D52 (a)) can run only `read <ref>` and `events [--days N] [--json [--full]]`: no
   shell, no forwarding, no terminal.
 - A client id is not a secret; it still lives in local config rather than the repo, since it
   identifies the owner's app registration.
@@ -427,6 +488,10 @@ defences, in order:
   `Prefer: outlook.timezone`), and `ssh mail-bridge-read events --json` works while `--days 61` is
   refused. A subscribed Moodle feed did not show yet: no events in the submissions calendars in
   60 days.
+- 4 Dec 2026: the Moodle feed (D58 (a)) is built test-first on the branch `ical`: `add-feed`, an
+  iCal reader with its URL kept in an owner-only file, a cache in `state.db` and the polite fetch
+  rate, feeds in `events`, `calendars`, `status` and the change signal, and `events --json --full`.
+  Not yet merged or deployed.
 
 ## Build plan (after approval)
 
