@@ -12,6 +12,7 @@ from .model import Event
 from .sanitize import clean_subject
 
 JSON_KEYS = ("title", "start", "end", "all_day", "calendar")
+FULL_KEYS = (*JSON_KEYS, "uid", "description", "categories", "modified")  # with --full
 DEFAULT_DAYS = 14
 MAX_DAYS = 60
 
@@ -32,6 +33,24 @@ def as_object(e: Event, tz: str) -> dict:
         "end": _local(e.end, tz).isoformat(timespec="minutes"),
         "all_day": e.all_day,
         "calendar": clean_title(e.calendar),
+    }
+
+
+def as_full_object(e: Event, tz: str) -> dict:
+    """`--json --full`: the five keys plus the event's id, description, categories, modified.
+
+    description and categories are a feed's own text, so untrusted: cleaned as a title is. An
+    Outlook event has no description (its body is not fetched). `modified` is the source's
+    LAST-MODIFIED, or null when the feed gave none (the fingerprint is internal).
+    """
+    return {
+        **as_object(e, tz),
+        "uid": clean_title(e.id),
+        "description": None if e.description is None else clean_title(e.description),
+        "categories": [clean_title(c) for c in e.categories],
+        "modified": _local(e.modified, tz).isoformat(timespec="seconds")
+        if e.has_modified
+        else None,
     }
 
 

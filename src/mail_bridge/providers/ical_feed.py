@@ -46,6 +46,15 @@ def _fingerprint(title: str, start: datetime, end: datetime) -> datetime:
     return _EPOCH + timedelta(seconds=int.from_bytes(digest[:8], "big") % _FINGERPRINT_SPAN)
 
 
+def _categories(comp) -> tuple[str, ...]:
+    """CATEGORIES may repeat and may list several values (Moodle: the course short name)."""
+    found = comp.get("CATEGORIES")
+    if found is None:
+        return ()
+    lines = found if isinstance(found, list) else [found]
+    return tuple(str(c) for line in lines for c in line.cats)
+
+
 class IcalFeedReader:
     """Reads one feed. `url_file` is the owner-only file with the URL; `timezone` is local time."""
 
@@ -140,9 +149,12 @@ class IcalFeedReader:
                 modified, _ = self._instant(stamp.dt)
             else:
                 modified = _fingerprint(title, start, end)
+            desc = comp.get("DESCRIPTION")
             ident = str(uid)
             recurrence = comp.get("RECURRENCE-ID")
             if recurrence is not None:
                 ident += f"#{self._instant(recurrence.dt)[0].isoformat()}"
-            out.append(Event(ident, title, start, end, all_day, self.source, modified))
+            out.append(Event(ident, title, start, end, all_day, self.source, modified,
+                             None if desc is None else str(desc), _categories(comp),
+                             stamp is not None))  # fmt: skip
         return out

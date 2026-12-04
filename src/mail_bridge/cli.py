@@ -166,6 +166,9 @@ def cmd_events(a, now):
     if not cfg.calendars and not cfg.feeds:
         print("no calendar is set up; add one with add-calendar or add-feed", file=sys.stderr)
         return 2
+    if getattr(a, "full", False) and not a.json:
+        print("--full goes with --json", file=sys.stderr)
+        return 2
     log = EventLog(paths.log_file(), clock=lambda: now)
     state, caches = State(paths.state_db()), {}
 
@@ -179,7 +182,8 @@ def cmd_events(a, now):
     events = E.in_order([e for _, found in got for e in found])
     log.write("events_read", count=len(events), days=a.days)
     if a.json:
-        print(json.dumps([E.as_object(e, cfg.timezone) for e in events], ensure_ascii=False))
+        shape = E.as_full_object if getattr(a, "full", False) else E.as_object
+        print(json.dumps([shape(e, cfg.timezone) for e in events], ensure_ascii=False))
     else:
         for e in events:
             print(E.as_line(e, cfg.timezone))
@@ -464,10 +468,11 @@ _SERVE_DAYS = re.compile(r"^[1-9][0-9]?$")
 
 
 def _serve_events_args(words: list[str]) -> argparse.Namespace | None:
-    """`events`, `--days N` (1 to 60, once) and `--json` (once), in any order; None otherwise."""
+    """`events`, `--days N` (1 to 60, once), `--json` (once), `--full` (once, with --json), in any
+    order; None otherwise."""
     from .events import DEFAULT_DAYS, MAX_DAYS
 
-    days, as_json, rest = DEFAULT_DAYS, False, words[1:]
+    days, as_json, full, rest = DEFAULT_DAYS, False, False, words[1:]
     seen: set[str] = set()
     while rest:
         flag = rest.pop(0)
@@ -476,13 +481,17 @@ def _serve_events_args(words: list[str]) -> argparse.Namespace | None:
         seen.add(flag)
         if flag == "--json":
             as_json = True
+        elif flag == "--full":
+            full = True
         elif flag == "--days" and rest and _SERVE_DAYS.match(rest[0]):
             days = int(rest.pop(0))
             if days > MAX_DAYS:
                 return None
         else:
             return None
-    return argparse.Namespace(days=days, json=as_json)
+    if full and not as_json:
+        return None
+    return argparse.Namespace(days=days, json=as_json, full=full)
 
 
 def cmd_serve_read(a, now):
@@ -573,6 +582,8 @@ def build_parser() -> argparse.ArgumentParser:
     x = sub.add_parser("events", help="the coming calendar events, sorted by start")
     x.add_argument("--days", type=_days, default=14, help="how many days ahead (1 to 60)")
     x.add_argument("--json", action="store_true", help="a JSON list of the events")
+    x.add_argument("--full", action="store_true",
+                   help="with --json: also uid, description, categories and modified")  # fmt: skip
     sub.add_parser("calendars", help="the names of the calendars Graph shows, to check a sign-in")
     x = sub.add_parser(
         "login", help="sign in a mailbox or calendar (or 'ha'), in your own terminal"
